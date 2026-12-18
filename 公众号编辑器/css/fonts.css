@@ -1,0 +1,15 @@
+/* 品牌字体子集：思源宋体 SemiBold / Source Serif 4 / Inter，全部 SIL OFL 1.1
+   只用于编辑器预览与导出的 HTML 文件；写入剪贴板的内容不使用它们（公众号后台会丢弃 @font-face） */
+@font-face { font-family: "QTH Song"; src: url("../assets/fonts/song-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "QTH Latin Serif"; src: url("../assets/fonts/serif-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "QTH Latin Serif"; src: url("../assets/fonts/serif-500.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "QTH Latin Sans"; src: url("../assets/fonts/sans-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "QTH Latin Sans"; src: url("../assets/fonts/sans-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+/* metric-matched fallback：换字体时不跳行（实测 hhea 1151 / -286，upm 1000） */
+@font-face {
+  font-family: "QTH Song Fallback";
+  src: local("Songti SC Regular"), local("SongtiSC-Regular"), local("STSong"),
+       local("Noto Serif CJK SC"), local("Source Han Serif SC"), local("SimSun"), local("宋体");
+  font-weight: 100 900;
+  ascent-override: 115.1%; descent-override: 28.6%; line-gap-override: 0%;
+}

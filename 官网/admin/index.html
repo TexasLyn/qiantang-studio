@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>公众号工作台 · 钱塘化韵</title>
+<link rel="icon" href="/assets/brand/logo-mark@2x.png"><link rel="stylesheet" href="/css/fonts.css"><link rel="stylesheet" href="/admin/style.css"><link rel="stylesheet" href="/admin/checks.css"></head>
+<body>
+<header><a href="/" target="_blank" title="打开官网"><img src="/assets/brand/logo-lockup@2x.png" alt="钱塘化韵"></a><i></i><b>公众号工作台</b><button data-a="drafts" data-icon="file">草稿箱</button><button data-a="wizard" data-icon="sparkle" title="试卷一键成稿" class="quick">一键成稿</button><span class="space"></span><button id="status" data-a="save">新草稿</button><button data-a="preview" data-icon="eye">预览</button><button class="primary" data-a="publish" data-icon="publish">发布与导出</button><button data-a="account" aria-label="账户菜单" data-icon="more"></button></header>
+<main>
+<aside id="left"><div class="tabs"><button data-a="outline">文章大纲</button><button data-a="pages">图片管理</button></div><div id="tree"></div><div id="stats"></div></aside>
+<section id="center"><div id="tools"></div><div id="scroll"><article id="paper"></article></div></section>
+<aside id="right"><div class="tabs"><button data-a="flow" data-icon="list">发布流程</button><button data-a="ai" data-icon="sparkle">AI 助手</button></div><div id="panel"></div></aside>
+</main>
+<div id="mobile"><button data-a="toggleLeft">大纲与图片</button><button data-a="edit">编辑</button><button data-a="toggleRight">流程与 AI</button></div>
+<input type="file" hidden multiple id="files" accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.md,.docx,.json">
+<dialog><div class="dialogHead"><h2></h2><button data-a="close" aria-label="关闭" data-icon="x"></button></div><div id="dialogBody"></div></dialog>
+<div id="menu" hidden></div><div id="toast" role="status" hidden></div><div id="drop" hidden>松开导入试卷或图片</div>
+<script src="/legacy/00-util.js"></script><script src="/legacy/05-icons.js"></script><script src="/legacy/10-brand.js"></script><script src="/legacy/12-assets.js"></script><script src="/legacy/15-markdown.js"></script><script src="/legacy/20-model.js"></script><script src="/legacy/30-render.js"></script><script src="/legacy/65-docx.js"></script>
+<script type="module" src="/admin/app.js"></script></body></html>

@@ -1,0 +1,167 @@
+import http from 'node:http'
+import {DatabaseSync} from 'node:sqlite'
+import {randomBytes, timingSafeEqual,createHash} from 'node:crypto'
+import fs from 'node:fs'
+import {join,extname} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {gateway} from './services.js'
+
+const root=fileURLToPath(new URL('.',import.meta.url)), env=process.env
+const data=env.QTH_DATA||join(root,'.data'), port=Number(env.PORT||8260)
+process.umask(0o077)
+fs.mkdirSync(join(data,'files'),{recursive:true})
+const pwFile=join(data,'管理员口令.txt')
+const token=()=>randomBytes(24).toString('base64url')
+if(!env.ADMIN_PASSWORD&&!fs.existsSync(pwFile)) fs.writeFileSync(pwFile,token(),{flag:'wx'})
+const password=env.ADMIN_PASSWORD||fs.readFileSync(pwFile,'utf8').trim()
+if(password.length<12) throw Error('管理员口令至少 12 位')
+const hash=b=>createHash('sha256').update(b).digest()
+const db=new DatabaseSync(join(data,'studio.sqlite'))
+db.exec(`PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY, rev INTEGER, updated INTEGER, title TEXT, body TEXT);
+CREATE TABLE IF NOT EXISTS papers(id TEXT PRIMARY KEY, rev INTEGER, updated INTEGER, snapshot TEXT);
+CREATE TABLE IF NOT EXISTS audit(id TEXT, rev INTEGER, time INTEGER, action TEXT);`)
+const sessions=new Map(), attempts=new Map()
+const mime={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.woff2':'font/woff2','.png':'image/png','.svg':'image/svg+xml','.wasm':'application/wasm','.pdf':'application/pdf','.jpg':'image/jpeg','.webp':'image/webp'}
+function fail(status,message){throw Object.assign(Error(message),{status})}
+async function read(req,max=4e6){
+  const chunks=[]
+  let n=0
+  for await(const chunk of req){n+=chunk.length;if(n>max) fail(413,'文件过大，请拆分导入');chunks.push(chunk)}
+  return Buffer.concat(chunks)
+}
+async function json(req){
+  const b=await read(req)
+  try{return JSON.parse(b)}catch{fail(400,'无法读取请求')}
+}
+const asset=/^[a-f0-9]{64}\.(jpg|png|webp|pdf)$/
+const filePath=key=>join(data,'files',key)
+function snapshot(doc){
+  const title=String(doc.meta.title).trim(), url=String(doc.link||'').trim()
+  if(!title||title.length>150)fail(400,'请填写 150 字以内的标题')
+  if(url&&!validLink(url))fail(400,'请检查下载链接，需为 HTTPS')
+  const files=(doc.pdfs||[]).map(({key,name})=>{
+    if(!asset.test(key)||!key.endsWith('.pdf')||!fs.existsSync(filePath(key)))fail(400,'PDF 原件缺失')
+    return {key,name:String(name).slice(0,150)}
+  })
+  if(!files.length&&!url)fail(400,'请先添加 PDF 或分享链接')
+  return {title,url,code:url?String(doc.code||'').slice(0,40):'',digest:String(doc.meta.digest||'').slice(0,300),files}
+}
+function validLink(s){try{const u=new URL(s);return u.protocol==='https:'&&!u.username&&!u.password}catch{return false}}
+const legacy='00-util 05-icons 10-brand 12-assets 15-markdown 20-model 30-render 65-docx'.split(' ').map(x=>x+'.js')
+const vendors={'/vendor/qr.js':'qrcode-generator/dist/qrcode.mjs','/vendor/zip.js':'fflate/esm/browser.js'}
+const server=http.createServer(async(req,res)=>{
+  const path=new URL(req.url,'http://localhost').pathname, method=req.method
+  function send(value,status=200){
+    res.writeHead(status,{'Content-Type':'application/json;charset=utf-8'})
+    res.end(JSON.stringify(value))
+  }
+  function file(name){
+    if(!fs.existsSync(name)||!fs.statSync(name).isFile())fail(404,'文件不存在')
+    res.writeHead(200,{'Content-Type':mime[extname(name)]||'application/octet-stream','Content-Length':fs.statSync(name).size})
+    fs.createReadStream(name).on('error',()=>res.destroy()).pipe(res)
+  }
+  res.setHeader('Cache-Control','no-store')
+  res.setHeader('Referrer-Policy','no-referrer')
+  res.setHeader('X-Content-Type-Options','nosniff')
+  res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https:; worker-src 'self' blob:; connect-src 'self' https: http://localhost:* http://127.0.0.1:* data: blob:")
+  try{
+    const origin=env.PUBLIC_ORIGIN||'http://'+req.headers.host
+    if(!env.PUBLIC_ORIGIN&&!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host))fail(403,'未知站点')
+    if(method!=='GET'&&(req.headers.origin!==origin||req.headers['x-studio']!=='1'))fail(403,'请从本站操作')
+    const sid=req.headers.cookie?.match(/(?:^|; )qth=([\w-]+)/)?.[1]
+    const admin=sessions.get(sid)>Date.now()
+    if(path==='/api/login'&&method==='POST'){
+      const addr=req.socket.remoteAddress
+      const list=(attempts.get(addr)||[]).filter(x=>x>Date.now()-60000)
+      if(list.length>=8)fail(429,'尝试过多，请一分钟后重试')
+      attempts.set(addr,[...list,Date.now()])
+      if(!timingSafeEqual(hash(String((await json(req)).password)),hash(password)))fail(401,'口令有误')
+      attempts.delete(addr)
+      const session=token()
+      sessions.delete(sid)
+      sessions.set(session,Date.now()+43200000)
+      res.setHeader('Set-Cookie','qth='+session+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200'+(origin.startsWith('https:')?'; Secure':''))
+      return send({ok:true})
+    }
+    if(method==='GET'){
+      const site={'/':'index.html','/papers':'index.html','/login':'login.html','/site.js':'site.js','/site.css':'site.css','/login.js':'login.js'}
+      if(Object.hasOwn(site,path))return file(join(root,'public',site[path]))
+      if(/^\/assets\/(brand|fonts)\/[\w@.-]+\.(png|svg|woff2)$/.test(path)||path==='/css/fonts.css')return file(join(root,'../公众号编辑器',path))
+      if(path==='/api/papers')return send(db.prepare('SELECT * FROM papers ORDER BY updated DESC').all().map(({snapshot,...p})=>{
+        const {files,...body}=JSON.parse(snapshot)
+        return {...p,...body,files:files.map((f,i)=>({name:f.name,href:'/download/'+p.id+'/'+p.rev+'/'+i}))}
+      }))
+      const dl=path.match(/^\/download\/([\w-]+)\/(\d+)\/(\d+)$/)
+      if(dl){
+        const row=db.prepare('SELECT snapshot FROM papers WHERE id=? AND rev=?').get(dl[1],dl[2])
+        const f=row&&JSON.parse(row.snapshot).files[Number(dl[3])]
+        if(!f)fail(404,'资源已下架或已更新，请回试卷库查看')
+        res.setHeader('Content-Disposition',"attachment; filename*=UTF-8''"+encodeURIComponent(f.name))
+        return file(filePath(f.key))
+      }
+      if(path==='/admin'||path==='/admin/'){
+        if(!admin){res.writeHead(302,{Location:'/login'});return res.end()}
+        return file(join(root,'admin/index.html'))
+      }
+    }
+    if(!admin)fail(401,'登录已失效，请在新标签页登录后重试')
+    if(method==='GET'){
+      if(/^\/admin\/[\w-]+\.(css|js)$/.test(path))return file(join(root,path))
+      if(legacy.includes(path.slice(8))&&path.startsWith('/legacy/'))return file(join(root,'../公众号编辑器/js',path.slice(8)))
+      if(Object.hasOwn(vendors,path))return file(join(root,'node_modules',vendors[path]))
+      if(/^\/pdf\/(build|cmaps|standard_fonts|wasm)\/[\w.-]+$/.test(path))return file(join(root,'node_modules/pdfjs-dist',path.slice(5)))
+      if(path.startsWith('/media/')&&asset.test(path.slice(7)))return file(filePath(path.slice(7)))
+      if(path==='/api/state')return send({
+        drafts:db.prepare('SELECT d.id,d.rev,d.updated,d.title,p.rev AS live FROM drafts d LEFT JOIN papers p ON p.id=d.id ORDER BY d.updated DESC').all(),
+        magpie:env.MAGPIE_URL&&env.MAGPIE_MODEL||'',lanzou:!!env.LANZOU_UPLOAD_URL,wechat:!!env.WECHAT_ACCESS_TOKEN
+      })
+    }
+    if(method==='POST'){
+      if(path==='/api/logout'){sessions.delete(sid);res.setHeader('Set-Cookie','qth=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict');return send({ok:true})}
+      if(path==='/api/media'){
+        const b=await read(req,80*1024*1024)
+        const sig=b.subarray(0,12).toString('hex')
+        const ext=sig.startsWith('255044462d')?'pdf':sig.startsWith('89504e470d0a1a0a')?'png':sig.startsWith('ffd8ff')?'jpg':sig.startsWith('52494646')&&sig.endsWith('57454250')?'webp':''
+        if(!ext)fail(400,'仅支持 PDF、PNG、JPEG、WebP')
+        const key=hash(b).toString('hex')+'.'+ext
+        if(!fs.existsSync(filePath(key)))fs.writeFileSync(filePath(key),b)
+        return send({key})
+      }
+      if(['/api/ai','/api/lanzou','/api/wechat'].includes(path)){
+        const body=await read(req,32e6)
+        return send(await gateway(path,body,key=>{
+          if(!asset.test(key)||!key.endsWith('.pdf'))fail(400,'请指定有效 PDF')
+          return fs.readFileSync(filePath(key))
+        }))
+      }
+    }
+    const match=path.match(/^\/api\/(draft|publish)\/([\w-]{6,80})$/)
+    if(match){
+      const [,kind,id]=match
+      const input=method==='GET'?null:await json(req)
+      const row=db.prepare('SELECT * FROM drafts WHERE id=?').get(id)
+      if(method==='GET'&&kind==='draft'&&row)return send({rev:row.rev,doc:JSON.parse(row.body)})
+      if(input?.rev!==(row?.rev||0))fail(409,'其他窗口已保存新版，请另存副本以免覆盖')
+      const now=Date.now()
+      if(method==='PUT'&&kind==='draft'){
+        const {doc,rev}=input
+        if(!Array.isArray(doc?.blocks)||typeof doc.meta?.title!=='string')fail(400,'稿件格式不正确')
+        db.prepare('INSERT OR REPLACE INTO drafts VALUES(?,?,?,?,?)').run(id,rev+1,now,doc.meta.title,JSON.stringify(doc))
+        return send({rev:rev+1})
+      }
+      if(kind==='publish'&&row&&['DELETE','POST'].includes(method)){
+        if(method==='POST'){
+          if(input.confirm!==true)fail(400,'需确认分发授权')
+          const body=snapshot(JSON.parse(row.body))
+          db.prepare('INSERT OR REPLACE INTO papers VALUES(?,?,?,?)').run(id,row.rev,now,JSON.stringify(body))
+        }else db.prepare('DELETE FROM papers WHERE id=?').run(id)
+        db.prepare('INSERT INTO audit VALUES(?,?,?,?)').run(id,row.rev,now,method)
+        return send({ok:true})
+      }
+    }
+    fail(404,'未找到资源')
+  }catch(e){send({error:e.status?e.message:'处理失败，请检查文件或服务配置'},e.status||500)}
+})
+setInterval(()=>{for(const [k,t] of sessions)if(t<Date.now())sessions.delete(k)},3600000).unref()
+server.listen(port,'127.0.0.1',()=>console.log('http://127.0.0.1:'+server.address().port+'/admin',env.ADMIN_PASSWORD?'':'管理员口令见 '+pwFile))

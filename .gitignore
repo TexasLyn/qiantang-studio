@@ -1,0 +1,16 @@
+.DS_Store
+node_modules/
+.data/
+.env
+.env.*
+*.sqlite*
+*.db
+*.log
+*.pdf
+*.zip
+*.pem
+*.key
+管理员口令.txt
+output/
+coverage/
+*.local

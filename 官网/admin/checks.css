@@ -1,0 +1,160 @@
+.qc-panel {
+  --brand: #007E6C;
+  --ink: #10201D;
+  width: 100%;
+  max-width: 520px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.qc-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qc-lead,
+.qc-note,
+.qc-empty {
+  margin: 0;
+}
+
+.qc-lead {
+  font-weight: 600;
+}
+
+.qc-note,
+.qc-empty {
+  font-size: 12px;
+  opacity: .78;
+}
+
+.qc-sec__t {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.qc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qc-item,
+.qc-pdf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(16, 32, 29, .16);
+  border-radius: 8px;
+}
+
+.qc-item--warn {
+  border-color: var(--brand);
+  background: rgba(0, 126, 108, .08);
+}
+
+.qc-item__msg {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.qc-pdf__name {
+  flex: 1 1 100%;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.qc-pdf__meta {
+  font-size: 12px;
+  opacity: .78;
+  white-space: nowrap;
+}
+
+.qc-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid rgba(16, 32, 29, .3);
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.qc-tag--warn {
+  border-color: var(--brand);
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.qc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--brand);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--brand);
+  font: inherit;
+  cursor: pointer;
+}
+
+.qc-btn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.qc-item__btn {
+  margin-left: auto;
+}
+
+.qc-sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.qc-sum__ic {
+  display: inline-flex;
+  color: var(--brand);
+}
+
+.qc-sum__btn {
+  font-weight: 600;
+}
+
+.qc-sum__state {
+  flex: 1 1 100%;
+  font-size: 12px;
+  opacity: .78;
+}
+
+@media (max-width: 480px) {
+  .qc-panel {
+    max-width: 340px;
+  }
+
+  .qc-btn {
+    min-height: 44px;
+  }
+
+  .qc-item__btn {
+    width: 100%;
+    margin-left: 0;
+  }
+}
