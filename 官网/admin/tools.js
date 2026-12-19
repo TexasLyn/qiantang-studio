@@ -62,14 +62,14 @@ const interactionField={
 }
 
 const specs={
-  get_document:['按组件 id 或 ids 数组批量读取正文和样式（优先用 ids 一次读取多个目标块以节省轮次），默认返回无损富文本标记；format="runs" 返回结构化片段与偏移。省略 id/ids 返回文章元数据与分页组件。',{id:str,ids:{type:'array',items:str,maxItems:12},offset:index,format:{type:'string',enum:['markup','runs','plain']}}],
+  get_document:['读取指定 id 或 ids（最多 12 个）组件的正文与样式，默认返回无损富文本标记，format="runs" 返回结构化片段；省略时返回元数据与分页组件。',{id:str,ids:{type:'array',items:str,maxItems:12},offset:index,format:{type:'string',enum:['markup','runs','plain']}}],
   get_outline:['当前组件顺序、类型、ID、角色和页数（大纲已随上下文提供，通常无需调用，仅在需要刷新时使用）'],
   get_selection:['当前所选组件及选中文字'],
   list_components:['发现可用品牌组件'],
   get_component_schema:['查询参数约束、场景、默认值、示例',{type:str},['type']],
-  insert_block:['插入组件，零基 index，缺省插到页脚之前。普通文字组件示例：{"type":"p","props":{"text":"正文"}}（h1/h2 同理，正文均用 text）。图片使用 insert_image。',{type:str,props,index},['type']],
-  update_block:['按 ID 只更新指定属性，富文本字段支持安全标记与 \\ce{} 化学式；若仅需修改含样式段落中的局部片段，优先使用 edit_text_range 保留原有格式。',{id:str,props},['id','props']],
-  edit_text_range:['对富文本字段的指定匹配片段（find）或纯文本偏移范围（start/end）进行局部替换或样式调整，严格保留未修改区间的全部原有格式。',{id:str,field:str,itemIndex:index,find:str,occurrence:{oneOf:[{type:'integer',minimum:1},{type:'string',enum:['all']}]},start:index,end:index,replace:str,style:richStyleObj,preserveStyle:bool},['id','field']],
+  insert_block:['在零基 index 插入组件，缺省插到页脚前；普通文本示例：{"type":"p","props":{"text":"正文"}}，图片用 insert_image。',{type:str,props,index},['type']],
+  update_block:['按 id 更新指定 props；局部修改含样式段落优先用 edit_text_range。',{id:str,props},['id','props']],
+  edit_text_range:['局部替换或调整富文本字段的匹配片段（find）或纯文本范围（start/end），保留其余格式。',{id:str,field:str,itemIndex:index,find:str,occurrence:{oneOf:[{type:'integer',minimum:1},{type:'string',enum:['all']}]},start:index,end:index,replace:str,style:richStyleObj,preserveStyle:bool},['id','field']],
   set_rich_runs:['直接写入结构化富文本片段数组 runs（用于精确控制加粗、颜色、上下标与换行）。',{id:str,field:str,itemIndex:index,runs:{type:'array',items:richRunItem,maxItems:2000}},['id','field','runs']],
   update_meta:['只改标题、作者或摘要',{title:str,author:str,digest:str}],
   delete_block:['删除普通组件，协作模式下需确认。模板组件可设置 hidden。',{id:str},['id']],
@@ -79,7 +79,7 @@ const specs={
   convert_to_article:['将空试卷模板整轮原子转为自由图文（无参数）：仅当无 PDF、无下载链接/提取码、无图页或下载资料时可用；保留所有非空正文和品牌首尾，清理默认“试题简析”与空模板位；整轮仅一条图文类型变更，协作模式下需确认。'],
   update_download_card:['更新文章资料下载卡的 HTTPS 链接与提取码（或传 clear=true 清空，清空现有链接在协作模式下需确认）。',{link:str,code:str,clear:bool}],
   discover_tools:['按分组或关键词动态发现并挂载未激活的扩展工具（如 materials 资料库工具、exam_media 试卷图页工具）。',{group:{type:'string',enum:['all','core','materials','exam_media','advanced_editor']},query:str}],
-  batch_edit:['原子批量编辑，最多 80 项。示例：{"edits":[{"name":"insert_block","args":{"type":"h2","props":{"text":"小标题"}}},{"name":"update_block","args":{"id":"<ID>","props":{"text":"改后正文"}}}]}',{edits:{type:'array',items:edit,maxItems:80,minItems:1}},['edits']],
+  batch_edit:['原子批量编辑，最多 80 项；edits 为 {name,args} 编辑命令数组，任一项失败则全部不落盘。',{edits:{type:'array',items:edit,maxItems:80,minItems:1}},['edits']],
   list_assets:['列出本稿画布内图片与旧版单份 PDF 附件的 assetId、分组与源页。',{offset:index}],
   read_exam_pages:['一次读取已导入画布的整组试题分页文字，默认 questions。仅当 nextOffset 非空时继续传 offset。',{group:{type:'string',enum:['questions','answers']},offset:index}],
   read_page:['按 assetId 读取已导入画布的一页试卷文字，不推测扫描件',{assetId:str,offset:index},['assetId']],
@@ -114,11 +114,11 @@ export const MUTATING_TOOLS=new Set([...editNames,'batch_edit','import_material_
 export const TOOL_GROUPS=Object.freeze({
   core:{
     label:'核心编辑与交互',
-    tools:['get_outline','get_document','get_selection','edit_text_range','update_block','insert_block','delete_block','move_block','batch_edit','update_meta','validate_document','get_document_diff','undo','ask_user','load_skill','discover_tools']
+    tools:['get_outline','get_document','get_selection','edit_text_range','update_block','insert_block','delete_block','move_block','batch_edit','update_meta','validate_document','get_document_diff','ask_user','load_skill','discover_tools']
   },
   advanced_editor:{
     label:'组件复制/转换、下载卡与交付',
-    tools:['set_rich_runs','list_components','get_component_schema','duplicate_block','convert_block','update_download_card','render_preview','export_wechat_html']
+    tools:['undo','set_rich_runs','list_components','get_component_schema','duplicate_block','convert_block','update_download_card','render_preview','export_wechat_html']
   },
   materials:{
     label:'统一资料库检索、分页读取与视觉查看',
@@ -136,7 +136,7 @@ export const tools=Object.entries(specs).map(([name,[description,properties={},r
 
 const toolsByName=new Map(tools.map(t=>[t.function.name,t]))
 
-export function selectInitialTools({doc=null,materials=[],attachedFile=null}={}){
+export function selectInitialTools({doc=null,materials=[],attachedFile=null,selection=null}={}){
   const activeGroups=['core']
   if(doc?.exam!==false||attachedFile||materials?.length)activeGroups.push('advanced_editor')
   const hasGallery=Array.isArray(doc?.blocks)&&doc.blocks.some(b=>b.type==='gallery'||b.type==='image')
@@ -146,6 +146,7 @@ export function selectInitialTools({doc=null,materials=[],attachedFile=null}={})
   for(const g of activeGroups){
     for(const n of TOOL_GROUPS[g]?.tools||[])names.add(n)
   }
+  if(!selection)names.delete('get_selection')
   const activeTools=tools.filter(t=>names.has(t.function.name))
   const dormantGroups=Object.entries(TOOL_GROUPS)
     .filter(([k])=>!activeGroups.includes(k))
