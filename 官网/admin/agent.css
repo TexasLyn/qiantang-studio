@@ -47,7 +47,7 @@
 .ag-u-bubble{max-width:92%;padding:8px 12px;border-radius:14px 14px 4px 14px;background:var(--tint);border:1px solid rgba(0,126,108,.14);color:var(--brand-700);font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* AI 回复与 Markdown/公式/化学式渲染（选择器带 #panel 前缀以压过面板 reset） */
-.ag-turn{align-items:stretch;gap:10px}
+.ag-turn{align-items:stretch;gap:8px}
 .ag-md{font-size:13px;line-height:1.75;color:var(--ink);overflow-wrap:anywhere;text-wrap:pretty}
 .ag-md:empty{display:none}
 #panel .agent-studio .ag-md .ag-md-p{margin:0 0 10px}
@@ -131,6 +131,13 @@
 #panel .agent-studio .ag-pop-del{flex:none;width:24px;height:24px;font-size:14px;color:var(--ink-4);border-radius:var(--r-s)}
 #panel .agent-studio .ag-pop-del:hover{color:var(--danger);background:rgba(179,38,30,.08)}
 .ag-pop-empty{margin:0;padding:12px 8px;font-size:12px;color:var(--ink-4);text-align:center}
+
+/* 4. 工具轨迹与卡片宿主：纵向不参与收缩，避免长轨迹把正文回复压扁；轨迹内部限高滚动（见 agent-trace.css） */
+.ag-turn-trace,.ag-turn-approvals,.ag-turn-interactions,.ag-turn-changes,.ag-turn-error,.ag-turn-footer{flex:none;min-width:0}
+.ag-trace-steps{scrollbar-width:thin;scrollbar-color:rgba(16,32,29,.2) transparent}
+.ag-trace-steps::-webkit-scrollbar{width:6px}
+.ag-trace-steps::-webkit-scrollbar-thumb{background:rgba(16,32,29,.18);border-radius:6px}
+.ag-trace-steps::-webkit-scrollbar-thumb:hover{background:rgba(16,32,29,.3)}
 
 /* AI 设置 · 模型管理（仅作用于设置对话框，保持原有完整能力） */
 dialog #server{display:flex;flex-direction:column;gap:8px}

@@ -2,7 +2,7 @@
 
 /* 紧凑执行轨迹条（默认折叠为单行状态，展开看参数与耗时） */
 .ag-trace-box{border:1px solid var(--line-2);border-radius:var(--r-s);background:#fafcfc}
-.ag-trace-box>summary{display:flex;align-items:center;gap:6px;padding:6px 10px;font-size:12px;color:var(--ink-3);cursor:pointer;list-style:none;user-select:none;transition:color .14s ease,background-color .14s ease}
+.ag-trace-box>summary{display:flex;align-items:center;gap:6px;padding:5px 9px;font-size:12px;line-height:1.4;color:var(--ink-3);cursor:pointer;list-style:none;user-select:none;transition:color .14s ease,background-color .14s ease}
 .ag-trace-box>summary::-webkit-details-marker{display:none}
 .ag-trace-box>summary:hover{color:var(--ink);background:var(--bg);border-radius:var(--r-s)}
 .ag-trace-box>summary::after{content:"▸";margin-left:auto;font-size:11px;color:var(--ink-4);transition:transform .15s ease}
@@ -14,9 +14,10 @@
 .ag-dot-err{background:rgba(179,38,30,.12);color:var(--danger)}
 .ag-spin{flex:none;width:13px;height:13px;border-radius:50%;border:2px solid rgba(0,126,108,.2);border-top-color:var(--brand);animation:ag-spin .75s linear infinite}
 
-.ag-trace-steps{border-top:1px solid var(--line-2);padding:5px 8px;display:flex;flex-direction:column;gap:4px}
-.ag-step{display:flex;flex-direction:column;gap:2px;font-size:11.5px;color:var(--ink-2)}
-.ag-step-row{display:flex;align-items:center;gap:6px;min-width:0}
+/* 展开态工具列表限高并内部滚动：单轮 6-10 次调用也不会把正文回复挤出视口 */
+.ag-trace-steps{border-top:1px solid var(--line-2);padding:4px 6px;display:flex;flex-direction:column;gap:1px;max-height:220px;overflow-y:auto;overscroll-behavior:contain}
+.ag-step{display:flex;flex-direction:column;gap:1px;font-size:11.5px;line-height:1.35;color:var(--ink-2)}
+.ag-step-row{display:flex;align-items:center;gap:5px;min-width:0;line-height:1.4}
 .ag-step-ic{flex:none;width:6px;height:6px;border-radius:50%;background:var(--brand)}
 .ag-step.is-running .ag-step-ic{background:var(--brand);animation:ag-pulse 1s ease-in-out infinite}
 .ag-step.is-error .ag-step-ic,.ag-step.is-denied .ag-step-ic{background:var(--danger)}
@@ -25,14 +26,25 @@
 .ag-step-sum{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-3)}
 .ag-step.is-error .ag-step-sum,.ag-step.is-denied .ag-step-sum{color:var(--danger)}
 .ag-step-dur{flex:none;font-size:10.5px;color:var(--ink-4);font-variant-numeric:tabular-nums}
-.ag-step-args{display:flex;align-items:baseline;gap:6px;padding-left:12px;font-size:11px;color:var(--ink-4)}
-.ag-step-args code{font:10.5px/1.4 var(--mono);color:var(--ink-3);background:#fff;padding:0 4px;border:1px solid var(--line-2);border-radius:3px}
+.ag-step-args{display:flex;align-items:baseline;gap:5px;padding-left:11px;font-size:10.5px;line-height:1.3;color:var(--ink-4)}
+.ag-step-args code{font:10px/1.3 var(--mono);color:var(--ink-3);background:#fff;padding:0 4px;border:1px solid var(--line-2);border-radius:3px}
+/* 已完成条目进一步收敛：参数预览与正文同密度，异常/拒绝/执行中保持完整可读 */
+.ag-step.is-ok .ag-step-args{opacity:.85}
+.ag-step.is-running,.ag-step.is-error,.ag-step.is-denied{padding:2px 0}
 .ag-step-args span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* 对话内通用交互卡（克制轻边框，仅承载关键决策与审阅） */
 .ag-card{border:1px solid var(--line);border-radius:var(--r-m);padding:10px 11px;background:#fff;display:flex;flex-direction:column;gap:8px}
-.ag-approval{border-color:rgba(183,121,31,.35);background:#FFFDF9}
-.ag-proposal{border-color:rgba(0,126,108,.3);background:#F9FCFB}
+/* 审批卡：左侧琥珀色竖条 + 更清晰边界，标题/风险清单/操作区三段层次分明 */
+.ag-approval{border-color:rgba(183,121,31,.45);background:#FFFDF9;padding:11px 12px 12px 13px;gap:9px;box-shadow:inset 3px 0 0 rgba(183,121,31,.6),0 1px 2px rgba(16,32,29,.05)}
+.ag-approval .ag-card-head{font-size:12.5px;line-height:1.45}
+.ag-approval .ag-risk-list{gap:4px;line-height:1.55}
+.ag-approval .ag-card-acts{gap:8px;padding-top:1px}
+.ag-approval .ag-card-acts button{flex:none;white-space:nowrap}
+#panel .agent-studio .ag-approval .ag-btn-primary{height:30px;padding:0 14px;box-shadow:0 1px 2px rgba(0,100,86,.28)}
+#panel .agent-studio .ag-approval .ag-btn-ghost{height:30px;padding:0 13px}
+.ag-proposal{border-color:rgba(0,126,108,.34);background:#F9FCFB;box-shadow:inset 3px 0 0 rgba(0,126,108,.45)}
+.ag-proposal .ag-diff-item{padding:5px 7px}
 .ag-err-card{border-color:rgba(179,38,30,.28);background:#FFF9F8}
 .ag-card-head{display:flex;align-items:center;gap:6px;font-size:12.5px}
 .ag-card-head b{font-weight:600;color:var(--ink)}

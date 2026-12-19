@@ -293,7 +293,10 @@ body.focus #scroll{padding-top:32px}
   header button[data-icon] svg,header button[data-icon] img{width:18px;height:18px}
   header #status{padding:0 6px;font-size:12px}
   #scroll{padding:14px 10px calc(var(--bar-h) + 60px)}
-  #tools{padding:0 8px}
+  /* 窄屏格式工具栏：内容溢出时右侧以 mask 渐隐替代生硬裁切（渐隐固定在可视框右侧，不随内容滚动、不拦截点击），
+     末尾保留 24px 留白，滚到最右时最后一个图标仍完整可点；滚动条彻底隐藏 */
+  #tools{padding:0 24px 0 8px;scroll-padding-right:24px;scrollbar-width:none;-ms-overflow-style:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 26px),rgba(0,0,0,.3));mask-image:linear-gradient(90deg,#000 calc(100% - 26px),rgba(0,0,0,.3))}
+  #tools button{flex:none;white-space:nowrap}
   dialog,dialog.wide{width:calc(100vw - 16px);max-height:calc(100dvh - 16px);border-radius:12px}
   #menu{left:8px!important;right:8px!important;width:auto;min-width:0;max-width:none}
   .actions{flex-wrap:wrap}
