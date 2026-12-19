@@ -155,6 +155,19 @@ test('局部范围编辑 patchRichHtml 与 edit_text_range：修改局部文字�
   assert.throws(() => run(doc, 'edit_text_range', { id: blockP.id, field: 'text', find: '注意', replace: '<script>x</script>' }), /HTML/);
   assert.throws(() => validateRichRuns([{ text: '<b>hack</b>' }]), /HTML/);
   assert.throws(() => validateRichRuns([{ text: 'x', color: 'red' }]), /十六进制/);
+
+  // 表格单元格安全富文本编译与 XSS 拦截回归（Discovery Loop #3）
+  const tblDoc = { meta: { title: '对比', author: '钱塘化韵', digest: '' }, blocks: [structuredClone(globalThis.newBlock('header')), structuredClone(globalThis.newBlock('footer'))], pdfs: [] };
+  const tIns = run(tblDoc, 'insert_block', {
+    type: 'table',
+    props: { head: true, rows: [['**项目**', '化学式'], ['电极反应', '\\ce{Zn - 2e- -> Zn^{2+}}，生成 H_{2}O']] }
+  });
+  const savedRows = tIns.doc.blocks[1].rows;
+  assert.match(savedRows[0][0], /<strong>项目<\/strong>/);
+  assert.match(savedRows[1][1], /Zn<sup>2\+<\/sup>/);
+  assert.match(savedRows[1][1], /H<sub>2<\/sub>O/);
+  assert.doesNotMatch(savedRows[1][1], /\\ce\{|_\{|\^\{/);
+  assert.throws(() => run(tblDoc, 'insert_block', { type: 'table', props: { rows: [['<script>alert(1)</script>']] } }), /HTML/);
 });
 
 test('局部采纳与局部撤销：审阅模式勾选合入，及事后单块撤回不破坏其他手工修改', () => {
