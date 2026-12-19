@@ -105,11 +105,12 @@ async function write(){
   }
 }
 function reset(next,key,serverRev){
-  agent.reset();version++
+  version++
   clearTimeout(timer);timer=null
   openSeq++
   doc=next;id=key;rev=serverRev;past=[];future=[];saved=edited=0
   selected=doc.blocks.find(b=>b.role==='intro'||b.type==='p')?.id
+  agent.onDraftChange(key)
   closeDialog();collapse();render();status()
   $('#scroll').scrollTop=0
 }
@@ -159,7 +160,7 @@ const api={
   get version(){return version},get visible(){return panel==='ai'},
   get selection(){const b=selectedBlock();return b?{id:b.id,role:b.role,type:b.type,label:label(b),text:range&&paper.contains(range.commonAncestorContainer)?range.toString().slice(0,800):''}:null},
   showPreview:out=>preview(api,out),
-  commit(next,expected){replace(next,expected,'已应用本轮修改，可整轮撤销')},
+  commit(next,expected,message='已应用本轮修改，可撤销'){replace(next,expected,message)},
   dispatch,undo:()=>travel(),save,mutate,toast,render,jumpTo,selectedBlock,insertBlock,openDraft,adoptNew,applyLayout,
   newDraft:exam=>adoptNew(fresh(exam)),
   adoptImport(next,expected=version){replace(next,expected,'已导入素材，可撤销');side=pages(next).length?'pages':'outline';sidebar()},
@@ -224,7 +225,7 @@ function format(command,value){
 async function act(a,v,e){
   const b=selectedBlock()
   const editSelected=fn=>mutate(d=>fn(d.blocks.find(x=>x.id===b.id)))
-  if(a.startsWith('agent'))return agent.action(a,v)
+  if(a.startsWith('agent'))return agent.action(a,v,e)
   if(a==='undo'||a==='redo')return travel(a==='undo')
   if(['bold','italic','underline','superscript','subscript','removeFormat','copyText'].includes(a))return format(a)
   if(['pageLeft','pageRight','removePage','pageGroup'].includes(a)){
@@ -304,7 +305,7 @@ function richText(html){
 }
 function select(el){
   const key=el.closest('[data-id]')?.dataset.id
-  if(key&&key!==selected){selected=key;mark();if(panel==='ai')agent.paint()}
+  if(key&&key!==selected){selected=key;mark();if(panel==='ai')agent.onSelectionChange()}
 }
 function ingestFiles(files,key=''){
   if(files.length&&!$('dialog').open)openDialog('importProgress',api,{files,group:key})
@@ -363,6 +364,35 @@ function bind(){
     }
   })
   agent.bind()
+  // 右栏拖拽调宽（330px–560px，记忆在 localStorage）
+  const resizer=$('#right-resize')
+  if(resizer){
+    try{
+      const savedW=Number(localStorage.getItem('qt-right-w'))
+      if(savedW>=330&&savedW<=560)document.documentElement.style.setProperty('--right-w',savedW+'px')
+    }catch{}
+    resizer.addEventListener('pointerdown',e=>{
+      if(innerWidth<=1060)return
+      e.preventDefault()
+      resizer.setPointerCapture(e.pointerId)
+      document.body.classList.add('is-resizing')
+      const onMove=ev=>{
+        const w=Math.max(330,Math.min(560,Math.round(innerWidth-ev.clientX)))
+        document.documentElement.style.setProperty('--right-w',w+'px')
+      }
+      const onUp=()=>{
+        document.body.classList.remove('is-resizing')
+        resizer.removeEventListener('pointermove',onMove)
+        resizer.removeEventListener('pointerup',onUp)
+        resizer.removeEventListener('pointercancel',onUp)
+        const cur=parseInt(getComputedStyle(document.documentElement).getPropertyValue('--right-w'),10)
+        if(cur>=330&&cur<=560)try{localStorage.setItem('qt-right-w',String(cur))}catch{}
+      }
+      resizer.addEventListener('pointermove',onMove)
+      resizer.addEventListener('pointerup',onUp)
+      resizer.addEventListener('pointercancel',onUp)
+    })
+  }
   $('#tools').onchange=e=>{if(e.target.id==='ink')format('foreColor',e.target.value)}
   document.addEventListener('keydown',e=>{
     if(e.isComposing||$('dialog').open)return

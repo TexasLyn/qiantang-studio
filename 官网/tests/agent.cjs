@@ -38,7 +38,7 @@ require('./harness.cjs')(async({p,temp,pdf,assert,fs,shot})=>{
  const say=async(prompt,script,doneText,attach)=>{routeErr=null;prompts.push(prompt);queues.push({prompt,script,done:doneText})
   if(attach){await p.setInputFiles('#agent-pdf',attach);await p.waitForFunction(()=>document.querySelector('.ag-file'));await p.waitForLoadState('networkidle')}
   await p.fill('#agent-prompt',prompt);await act('agentSend')
-  await p.waitForFunction(t=>document.querySelector('#agent-log')?.innerText.includes(t)||document.querySelector('.ag-error'),doneText,{timeout:30000})
+  await p.waitForFunction(t=>document.querySelector('#agent-log')?.innerText.includes(t)||document.querySelector('.ag-err-card'),doneText,{timeout:30000})
   if(routeErr)throw routeErr
   await a('agentStop').waitFor({state:'hidden',timeout:8000})
   assert((await p.innerText('#agent-log')).includes(doneText),await p.innerText('#agent-log'))}
@@ -104,7 +104,7 @@ require('./harness.cjs')(async({p,temp,pdf,assert,fs,shot})=>{
  await say('请把图片组格式改成两列、间距12、宽80%，再改成一列、间距6、宽95%。',s4,'已完成：本轮对图片组格式做了两次修改。')
  await save();const fmt=(d,id)=>{const b=findObj(d,id);assert(b,'未找到块 '+id);const f=b.fields||b;return{cols:f.cols,gap:f.gap,w:f.w}}
  const f0=fmt(before4,S4.id);assert.deepEqual(fmt((await saved()).doc,S4.id),{cols:1,gap:6,w:95},'两次修改未全部生效')
- assert.notDeepEqual(f0,{cols:1,gap:6,w:95});const n0=toolLog.length;assert.equal((await saved()).doc.blocks.find(b=>b.role==='answers').cols,2);await act('agentUndo')
+ assert.notDeepEqual(f0,{cols:1,gap:6,w:95});const n0=toolLog.length;assert.equal((await saved()).doc.blocks.find(b=>b.role==='answers').cols,2);await p.locator('[data-a="agentUndo"]:visible').last().click()
  await save();assert.deepEqual((await saved()).doc,before4);assert.deepEqual(fmt((await saved()).doc,S4.id),f0,'agentUndo 未撤销整轮两次修改');assert.equal(toolLog.slice(0,n0).filter(x=>['batch_edit','update_block'].includes(x.name)&&x.turn===prompts.length).length,2);await shot('agent-4')
  // 场景五：UI 删图片，模型预检断言错误码，再导出下载校验 HTML。
  await p.locator('#paper .thumb').first().click({button:'right'});await act('removePage')
@@ -129,9 +129,10 @@ require('./harness.cjs')(async({p,temp,pdf,assert,fs,shot})=>{
  assert(reqs.some(r=>r.messages.filter(m=>m.role==='user').length>=4),'未保留多轮会话')
  assert(!last.some(m=>m.role==='user'&&m.content===prompts[3]),'撤销后仍有过期历史')
  assert(last.some(m=>m.role==='tool'&&m.name==='validate_document')||seen.includes('number-gap'),'history 缺少 Tool 往返')
- // 手动选择技能，发现组件并执行两次内部事务，验证工具 undo 和预览不污染草稿。
+ // 通过 / 菜单显式选择技能，发现组件并执行两次内部事务，验证工具 undo 和预览不污染草稿。
  const prePreview=(await saved()).doc
- await p.selectOption('#agent-skill','chemistry-proofreading')
+ await act('agentSkillMenu')
+ await p.locator('[data-a="agentPickSkill"][data-v="chemistry-proofreading"]').click()
  const check=({m})=>{
    const r=turnTools({m})
    assert.match(m[0].content,/name: chemistry-proofreading/)

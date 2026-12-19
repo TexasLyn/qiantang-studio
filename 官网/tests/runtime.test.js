@@ -280,3 +280,55 @@ test('模型参数损坏时整批不执行，有限重试后仅执行修正的�
   }),/参数 JSON 解析失败/)
   assert.equal(n,3)
 })
+
+test('只读工具并发执行、事件携带 callId，且等待人工审批期间暂停超时计时', async () => {
+  const twoReads = jsonResponse({
+    choices: [{
+      finish_reason: 'tool_calls',
+      message: {
+        role: 'assistant',
+        content: null,
+        tool_calls: [
+          { id: 'c_r1', type: 'function', function: { name: 'read_a', arguments: '{}' } },
+          { id: 'c_r2', type: 'function', function: { name: 'read_b', arguments: '{}' } },
+          { id: 'c_w1', type: 'function', function: { name: 'write_c', arguments: '{}' } }
+        ]
+      }
+    }]
+  });
+  const responses = [twoReads, textResponse('全部完成')];
+  let active = 0, maxReadActive = 0;
+  const callEvents = [], resultEvents = [];
+  const payloads = [];
+  const result = await runAgent({
+    messages: input(),
+    timeoutMs: 60,
+    isReadOnly: name => name.startsWith('read_'),
+    request: async payload => (payloads.push(payload), responses.shift()),
+    onEvent: e => {
+      if (e.type === 'call') callEvents.push(e);
+      if (e.type === 'result') resultEvents.push(e);
+    },
+    execute: async (name, _args, _signal, ctx) => {
+      if (name.startsWith('read_')) {
+        active++;
+        maxReadActive = Math.max(maxReadActive, active);
+        await new Promise(r => setTimeout(r, 15));
+        active--;
+        return { read: name };
+      }
+      // 模拟等待用户点击审批超过 timeoutMs（80ms > 60ms），暂停计时后不应误超时
+      ctx.pauseTimeout();
+      await new Promise(r => setTimeout(r, 80));
+      ctx.resumeTimeout();
+      return { wrote: name };
+    }
+  });
+  assert.equal(result.text, '全部完成');
+  assert.equal(maxReadActive, 2);
+  assert.deepEqual(callEvents.map(e => e.callId), ['c_r1', 'c_r2', 'c_w1']);
+  assert.equal(resultEvents.length, 3);
+  assert.ok(resultEvents.every(e => typeof e.callId === 'string' && Number.isFinite(e.durationMs)));
+  const toolMsgs = payloads[1].messages.filter(m => m.role === 'tool');
+  assert.deepEqual(toolMsgs.map(m => m.tool_call_id), ['c_r1', 'c_r2', 'c_w1']);
+});

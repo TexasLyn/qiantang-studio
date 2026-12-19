@@ -249,6 +249,7 @@ export async function runAgent({
   request,
   signal,
   onEvent = () => {},
+  isReadOnly = null,
   maxSteps = 10,
   maxTokens = 32000,
   repairArguments = false,
@@ -271,10 +272,34 @@ export async function runAgent({
   const abortFromOutside = () => controller.abort(signal?.reason);
   if (signal?.aborted) abortFromOutside();
   else signal?.addEventListener('abort', abortFromOutside, { once: true });
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, timeoutMs);
+
+  // 支持等待人工交互时暂停计时，避免用户思考/审阅消耗执行超时预算。
+  let remainingMs = timeoutMs;
+  let timerStartedAt = Date.now();
+  let timerPaused = false;
+  let timer = null;
+  const armTimer = () => {
+    clearTimeout(timer);
+    if (timerPaused || controller.signal.aborted) return;
+    timerStartedAt = Date.now();
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, Math.max(1, remainingMs));
+  };
+  const pauseTimeout = () => {
+    if (timerPaused) return;
+    timerPaused = true;
+    remainingMs = Math.max(1, remainingMs - (Date.now() - timerStartedAt));
+    clearTimeout(timer);
+    timer = null;
+  };
+  const resumeTimeout = () => {
+    if (!timerPaused) return;
+    timerPaused = false;
+    armTimer();
+  };
+  armTimer();
 
   // 工具和自定义适配器可能不监听 AbortSignal，任务本身必须仍可及时结束。
   function cancellable(work) {
@@ -358,7 +383,7 @@ export async function runAgent({
       }catch(error){
         if(!repairArguments||repairCount>=2||!/参数 JSON 解析失败/.test(error.message))throw error
         repairCount++
-        repairHint='上一条回复的工具参数不是合法 JSON，该条回复中的所有操作均未执行。请重新调用工具，用独立的 update_block 和 update_meta 分开写入，不用 batch_edit。JSON 字符串中换行必须转义，键和值用英文双引号。'
+        repairHint='上一条回复的工具参数不是合法 JSON，该条回复中的所有操作均未执行。请检查 JSON 语法（双引号、换行转义、闭合括号）后重新调用工具，可将大段写入拆分为较小的独立工具调用。'
         onEvent({type:'retry',text:'工具参数格式有误，正在请求模型重新生成（'+repairCount+'/2）'})
         continue
       }
@@ -372,24 +397,48 @@ export async function runAgent({
         }))
       });
 
-      for (const call of prepared) {
+      const runOne = async call => {
         throwIfStopped();
-        onEvent({ type: 'call', name: call.name, args: call.args });
+        const started = Date.now();
+        onEvent({ type: 'call', callId: call.id, name: call.name, args: call.args });
         let result;
         let content;
         try {
-          result = await cancellable(()=>execute(call.name, call.args, controller.signal));
+          result = await cancellable(() => execute(call.name, call.args, controller.signal, {
+            callId: call.id,
+            pauseTimeout,
+            resumeTimeout
+          }));
           throwIfStopped();
           content = JSON.stringify(result);
           if (content === undefined) throw new Error('返回值不是 JSON 对象');
-          content = truncateToolResult(content,call.name==='read_exam_pages'?32000:TOOL_RESULT_LIMIT);
+          content = truncateToolResult(content, call.name === 'read_exam_pages' ? 32000 : TOOL_RESULT_LIMIT);
         } catch (error) {
           throwIfStopped();
           result = { error: `工具执行失败：${errorText(error)}` };
           content = JSON.stringify(result);
+        } finally {
+          resumeTimeout();
         }
-        onEvent({ type: 'result', name: call.name, result });
-        conversation.push({ role: 'tool', tool_call_id: call.id, content });
+        const durationMs = Math.max(0, Date.now() - started);
+        onEvent({ type: 'result', callId: call.id, name: call.name, result, durationMs });
+        return { role: 'tool', tool_call_id: call.id, content };
+      };
+
+      // 连续只读工具可安全并发执行，结果仍按 tool_call_id 原序回填；写操作严格顺序执行。
+      let idx = 0;
+      while (idx < prepared.length) {
+        throwIfStopped();
+        if (typeof isReadOnly === 'function' && isReadOnly(prepared[idx].name)) {
+          const batch = [];
+          while (idx < prepared.length && isReadOnly(prepared[idx].name)) {
+            batch.push(prepared[idx++]);
+          }
+          const messagesOut = await Promise.all(batch.map(runOne));
+          conversation.push(...messagesOut);
+        } else {
+          conversation.push(await runOne(prepared[idx++]));
+        }
       }
     }
   } catch (error) {

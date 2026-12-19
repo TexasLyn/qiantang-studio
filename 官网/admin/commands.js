@@ -1,9 +1,11 @@
 import {getComponentSchema, validateProps, roles as ROLES} from './registry.js';
+import {markupToRich, richToMarkup, richToPlain, patchRichHtml, validateRichRuns, serializeRichRuns} from './richtext.js';
 const TEMPLATE_ROLES=new Set(Object.keys(ROLES));
 const DANGEROUS=new Set(['__proto__','constructor','prototype']);
-const COMMANDS=new Set(['insert_block','update_block','move_block','delete_block','move_page','insert_image','update_meta','batch_edit','local_edit']);
+const COMMANDS=new Set(['insert_block','update_block','move_block','delete_block','move_page','insert_image','update_meta','edit_text_range','set_rich_runs','batch_edit','local_edit']);
 const META_KEYS=['title','author','digest'];
 const CONTENT_KEYS=new Set(['text','body','title','intro']);
+const RICH_KEYS=new Set(['text','body','title','intro','note','tip','cta','copyright']);
 
 function isPlainObject(v){
   if(v===null||typeof v!=='object'||Array.isArray(v))return false;
@@ -76,7 +78,7 @@ function escText(s){
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 function richify(v){
-  if(typeof v==='string')return escText(v).replace(/\r\n|\r|\n/g,'<br>');
+  if(typeof v==='string')return markupToRich(v);
   if(Array.isArray(v))return v.map(richify);
   return v;
 }
@@ -85,7 +87,7 @@ function richify(v){
 function validateBlockProps(type,props={}){
   const out=structuredClone(validateProps(type,props));
   if(type!=='code'){
-    for(const k of ['text','body','title','intro','note','tip','cta','copyright']){
+    for(const k of RICH_KEYS){
       if(hasOwn(out,k))out[k]=richify(out[k]);
     }
     if(type==='list'&&out.items)out.items=richify(out.items);
@@ -293,6 +295,60 @@ function insertImage(working,args){
   return {id:block.id};
 }
 
+function resolveRichTarget(working,args,label){
+  const i=findBlockIndex(working.blocks,args.id,label);
+  const b=working.blocks[i];
+  if(b.type==='code')throw new Error('代码块不支持富文本样式编辑');
+  const field=args.field;
+  if(typeof field!=='string'||!field)throw new Error('field 无效');
+  if(b.type==='list'&&field==='items'){
+    if(!Array.isArray(b.items))throw new Error('列表项无效');
+    const idx=safeInt(args.itemIndex,'itemIndex');
+    if(idx<0||idx>=b.items.length)throw new Error('itemIndex 超出列表范围');
+    return {
+      block:b,field,itemIndex:idx,
+      get:()=>String(b.items[idx]??''),
+      set:html=>{b.items[idx]=html;}
+    };
+  }
+  if(args.itemIndex!==undefined)throw new Error('仅 list.items 支持 itemIndex');
+  const props=getComponentSchema(b.type).schema.properties;
+  if(!RICH_KEYS.has(field)||!hasOwn(props,field)||!hasOwn(b,field)){
+    throw new Error(`组件 ${b.type} 的字段 ${field} 不支持富文本编辑`);
+  }
+  return {
+    block:b,field,
+    get:()=>String(b[field]??''),
+    set:html=>{b[field]=html;}
+  };
+}
+
+function editTextRange(working,args){
+  checkKeys(args,['id','field','itemIndex','find','occurrence','start','end','replace','style','preserveStyle'],['id','field'],'edit_text_range');
+  const target=resolveRichTarget(working,args,'edit_text_range');
+  const patched=patchRichHtml(target.get(),args);
+  target.set(patched.html);
+  return {
+    id:target.block.id,
+    field:target.field,
+    ...(target.itemIndex!==undefined?{itemIndex:target.itemIndex}:{}),
+    matchedCount:patched.matchedCount
+  };
+}
+
+function setRichRuns(working,args){
+  checkKeys(args,['id','field','itemIndex','runs'],['id','field','runs'],'set_rich_runs');
+  const target=resolveRichTarget(working,args,'set_rich_runs');
+  const clean=validateRichRuns(args.runs);
+  target.set(serializeRichRuns(clean));
+  return {
+    id:target.block.id,
+    field:target.field,
+    ...(target.itemIndex!==undefined?{itemIndex:target.itemIndex}:{}),
+    runCount:clean.length
+  };
+}
+
 function updateMeta(working,args){
   checkKeys(args,META_KEYS,[],'update_meta');
   const keys=Object.keys(args);
@@ -351,6 +407,8 @@ function runCommand(working,name,args,source){
     case 'move_page':return {doc:working,result:movePage(working,args)};
     case 'insert_image':return {doc:working,result:insertImage(working,args)};
     case 'update_meta':return {doc:working,result:updateMeta(working,args)};
+    case 'edit_text_range':return {doc:working,result:editTextRange(working,args)};
+    case 'set_rich_runs':return {doc:working,result:setRichRuns(working,args)};
     case 'batch_edit':{
       checkKeys(args,['edits'],['edits'],'batch_edit');
       if(!Array.isArray(args.edits))throw new Error('edits 必须为数组');
@@ -421,7 +479,7 @@ function fmtField(k,v){
   if(CONTENT_KEYS.has(k))return plainText(v);
   return stripBase64(typeof v==='object'?JSON.stringify(v):String(v));
 }
-function snapBlock(b){
+function snapBlock(b,useMarkup=false){
   const parts=b.hidden?['已隐藏']:[];
   if(b.type==='gallery'){
     const pages=b.items.map(it=>it.page??it.id);
@@ -431,7 +489,14 @@ function snapBlock(b){
   const fields=getComponentSchema(b.type).schema.properties;
   for(const k of Object.keys(fields)){
     if(k==='hidden'||(b.type==='gallery'&&['cols','w','gap'].includes(k)))continue;
-    const f=fmtField(k,b[k]);
+    let f;
+    if(useMarkup&&b.type!=='code'&&RICH_KEYS.has(k)&&typeof b[k]==='string'){
+      f=stripBase64(richToMarkup(b[k])).trim();
+    }else if(useMarkup&&b.type==='list'&&k==='items'&&Array.isArray(b[k])){
+      f=stripBase64(JSON.stringify(b[k].map(it=>richToMarkup(it))));
+    }else{
+      f=fmtField(k,b[k]);
+    }
     if(f!=='')parts.push(CONTENT_KEYS.has(k)?f:k+'='+f);
   }
   return parts.join(' · ')||labelOf(b);
@@ -453,7 +518,7 @@ export function diffDocuments(before,after){
   const metaLabels={title:'标题',author:'作者',digest:'摘要'};
   for(const k of META_KEYS){
     if(bm[k]!==am[k]){
-      out.push({id:`meta:${k}`,label:metaLabels[k]||k,before:fmtField(k,bm[k]),after:fmtField(k,am[k])});
+      out.push({id:`meta:${k}`,kind:'meta',label:metaLabels[k]||k,before:fmtField(k,bm[k]),after:fmtField(k,am[k])});
     }
   }
   const bList=Array.isArray(bDoc.blocks)?bDoc.blocks:[];
@@ -467,11 +532,11 @@ export function diffDocuments(before,after){
   }
   for(const b of aList){
     if(!b||typeof b.id!=='string')continue;
-    if(!bMap.has(b.id))out.push({id:b.id,label:labelOf(b),before:'',after:snapBlock(b)});
+    if(!bMap.has(b.id))out.push({id:b.id,kind:'added',label:labelOf(b),before:'',after:snapBlock(b)});
   }
   for(const b of bList){
     if(!b||typeof b.id!=='string')continue;
-    if(!aMap.has(b.id))out.push({id:b.id,label:labelOf(b),before:snapBlock(b),after:''});
+    if(!aMap.has(b.id))out.push({id:b.id,kind:'removed',label:labelOf(b),before:snapBlock(b),after:''});
   }
   const commonBefore=bList.filter(b=>b&&typeof b.id==='string'&&aMap.has(b.id)).map(b=>b.id);
   const commonAfter=aList.filter(b=>b&&typeof b.id==='string'&&bMap.has(b.id)).map(b=>b.id);
@@ -486,12 +551,99 @@ export function diffDocuments(before,after){
     if(!changed&&!moved)continue;
     const label=labelOf(b);
     if(changed&&moved){
-      out.push({id:b.id,label,before:`第${pb+1}位 ${snapBlock(old)}`,after:`第${pa+1}位 ${snapBlock(b)}`});
+      let sb=snapBlock(old),sa=snapBlock(b);
+      if(sb===sa){sb=snapBlock(old,true);sa=snapBlock(b,true);}
+      out.push({id:b.id,kind:'updated',label,before:`第${pb+1}位 ${sb}`,after:`第${pa+1}位 ${sa}`});
     }else if(moved){
-      out.push({id:b.id,label,before:`第${pb+1}位`,after:`第${pa+1}位`});
+      out.push({id:b.id,kind:'moved',label,before:`第${pb+1}位`,after:`第${pa+1}位`});
     }else{
-      out.push({id:b.id,label,before:snapBlock(old),after:snapBlock(b)});
+      let sb=snapBlock(old),sa=snapBlock(b);
+      if(sb===sa){sb=snapBlock(old,true);sa=snapBlock(b,true);}
+      out.push({id:b.id,kind:'updated',label,before:sb,after:sa});
     }
   }
+  return out;
+}
+
+/* 从提案 (base -> staged) 中按选中的 diff ID 集合局部合入，同时保留其他未选改动的原貌 */
+export function mergeSelectedChanges(base,staged,selectedIds){
+  const pick=selectedIds instanceof Set?selectedIds:new Set(selectedIds||[]);
+  const allDiffs=diffDocuments(base,staged);
+  if(allDiffs.length&&allDiffs.every(d=>pick.has(d.id)))return structuredClone(staged);
+  const out=structuredClone(base);
+  for(const k of META_KEYS){
+    if(pick.has('meta:'+k))out.meta[k]=staged.meta[k];
+  }
+  const baseMap=new Map(base.blocks.map(b=>[b.id,b]));
+  const stagedMap=new Map(staged.blocks.map(b=>[b.id,b]));
+  const movedSelected=allDiffs.some(d=>d.kind==='moved'&&pick.has(d.id));
+  const nextBlocks=[];
+  if(movedSelected){
+    for(const sb of staged.blocks){
+      if(!baseMap.has(sb.id)){
+        if(pick.has(sb.id))nextBlocks.push(structuredClone(sb));
+      }else{
+        nextBlocks.push(structuredClone(pick.has(sb.id)?sb:baseMap.get(sb.id)));
+      }
+    }
+    for(const bb of base.blocks){
+      if(!stagedMap.has(bb.id)&&!pick.has(bb.id)){
+        const footerIdx=nextBlocks.findIndex(x=>x.type==='footer');
+        nextBlocks.splice(footerIdx<0?nextBlocks.length:footerIdx,0,structuredClone(bb));
+      }
+    }
+  }else{
+    for(const bb of base.blocks){
+      if(!stagedMap.has(bb.id)){
+        if(!pick.has(bb.id))nextBlocks.push(structuredClone(bb));
+      }else{
+        nextBlocks.push(structuredClone(pick.has(bb.id)?stagedMap.get(bb.id):bb));
+      }
+    }
+    for(const sb of staged.blocks){
+      if(!baseMap.has(sb.id)&&pick.has(sb.id)){
+        const footerIdx=nextBlocks.findIndex(x=>x.type==='footer');
+        nextBlocks.splice(footerIdx<0?nextBlocks.length:footerIdx,0,structuredClone(sb));
+      }
+    }
+  }
+  out.blocks=nextBlocks;
+  if(Array.isArray(staged.pdfs)&&staged.pdfs.length>(base.pdfs||[]).length){
+    const usedPdfs=new Set(out.blocks.flatMap(b=>b.type==='gallery'?b.items.map(it=>it.pdf).filter(Boolean):[]));
+    const existingKeys=new Set((out.pdfs||[]).map(p=>p.key));
+    for(const p of staged.pdfs){
+      if(!existingKeys.has(p.key)&&usedPdfs.has(p.key))out.pdfs.push(structuredClone(p));
+    }
+  }
+  return out;
+}
+
+/* 局部撤销：在 currentDoc 上仅将指定 ID 集合恢复为 base 中的状态，不影响用户对其他块的后续修改 */
+export function revertSelectedChanges(current,base,revertIds){
+  const ids=revertIds instanceof Set?revertIds:new Set(revertIds||[]);
+  const out=structuredClone(current);
+  for(const k of META_KEYS){
+    if(ids.has('meta:'+k))out.meta[k]=base.meta[k];
+  }
+  const baseMap=new Map(base.blocks.map(b=>[b.id,b]));
+  const nextBlocks=[];
+  for(const cb of out.blocks){
+    if(ids.has(cb.id)){
+      if(baseMap.has(cb.id))nextBlocks.push(structuredClone(baseMap.get(cb.id)));
+    }else{
+      nextBlocks.push(cb);
+    }
+  }
+  for(let i=0;i<base.blocks.length;i++){
+    const bb=base.blocks[i];
+    if(ids.has(bb.id)&&!nextBlocks.some(x=>x.id===bb.id)){
+      const prevId=base.blocks[i-1]?.id;
+      const prevIdx=prevId?nextBlocks.findIndex(x=>x.id===prevId):-1;
+      const footerIdx=nextBlocks.findIndex(x=>x.type==='footer');
+      const pos=prevIdx>=0?prevIdx+1:(footerIdx<0?nextBlocks.length:footerIdx);
+      nextBlocks.splice(pos,0,structuredClone(bb));
+    }
+  }
+  out.blocks=nextBlocks;
   return out;
 }

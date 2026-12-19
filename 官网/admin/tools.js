@@ -1,25 +1,55 @@
 import {examSections,regroupTopics} from './exam-sections.js'
 import {listComponents,getComponentSchema} from './registry.js'
 import {transact,diffDocuments} from './commands.js'
+import {parseRichRuns,richToMarkup,richToPlain,hasRichStyle} from './richtext.js'
+import {createPermissionGateway,DEFAULT_PERMISSION_MODE} from './permissions.js'
 import {inspectDraft} from './preflight.js'
 import {ingest} from './import.js'
 import {build} from './delivery.js'
 
-const str={type:'string'}, index={type:'integer',minimum:0}
+const str={type:'string'}, index={type:'integer',minimum:0}, bool={type:'boolean'}
 const object=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false})
-const editNames=['insert_block','update_block','move_block','delete_block','insert_image','move_page','update_meta']
-const props={type:'object',description:'仅使用组件 schema 中的可写参数。文字为纯文本，换行用换行符。'}
+const editNames=['insert_block','update_block','move_block','delete_block','insert_image','move_page','update_meta','edit_text_range','set_rich_runs']
+const props={type:'object',description:'仅使用组件 schema 中的可写参数。富文本字段支持安全行内标记（**加粗**、*斜体*、[u]下划线[/u]、[color=#hex]颜色[/color]、_{下标}、^{上标}、\\ce{}化学式、$...$公式），严禁原始 HTML。'}
 const edit=object({name:{type:'string',enum:editNames},args:{type:'object'}},['name','args'])
+const richStyleObj={
+  type:'object',
+  description:'局部样式补丁，设为 false/null 可清除对应样式',
+  properties:{
+    bold:{type:['boolean','null']},
+    italic:{type:['boolean','null']},
+    underline:{type:['boolean','null']},
+    sub:{type:['boolean','null']},
+    sup:{type:['boolean','null']},
+    color:{type:['string','null'],description:'十六进制颜色如 #006456，传 null 清除颜色'}
+  }
+}
+const richRunItem={
+  type:'object',
+  properties:{
+    br:bool,
+    text:str,
+    bold:bool,
+    italic:bool,
+    underline:bool,
+    sub:bool,
+    sup:bool,
+    color:str
+  }
+}
+
 const specs={
-  get_document:['按组件 ID 读取正文和样式，省略 id 返回文章元数据与分页组件。不会返回图片或下载口令。',{id:str,offset:index}],
+  get_document:['按组件 ID 读取正文和样式，默认返回无损富文本标记（保留加粗/颜色/上下标）；传 format="runs" 可获取结构化富文本片段与纯文本偏移。省略 id 返回文章元数据与分页组件。',{id:str,offset:index,format:{type:'string',enum:['markup','runs','plain']}}],
   get_outline:['当前组件顺序、类型、ID、角色和页数'],
   get_selection:['当前所选组件及选中文字'],
   list_components:['发现可用品牌组件'],
   get_component_schema:['查询参数约束、场景、默认值、示例',{type:str},['type']],
   insert_block:['插入组件，零基 index，缺省插到页脚之前。图片使用 insert_image。',{type:str,props,index},['type']],
-  update_block:['按 ID 只更新指定属性，gallery 支持 w、cols、gap 等',{id:str,props},['id','props']],
+  update_block:['按 ID 只更新指定属性，富文本字段支持安全标记与 \\ce{} 化学式；若仅需修改含样式段落中的局部片段，优先使用 edit_text_range 保留原有格式。',{id:str,props},['id','props']],
+  edit_text_range:['对富文本字段的指定匹配片段（find）或纯文本偏移范围（start/end）进行局部替换或样式调整，严格保留未修改区间的全部原有格式。',{id:str,field:str,itemIndex:index,find:str,occurrence:{oneOf:[{type:'integer',minimum:1},{type:'string',enum:['all']}]},start:index,end:index,replace:str,style:richStyleObj,preserveStyle:bool},['id','field']],
+  set_rich_runs:['直接写入结构化富文本片段数组 runs（用于精确控制加粗、颜色、上下标与换行）。',{id:str,field:str,itemIndex:index,runs:{type:'array',items:richRunItem,maxItems:2000}},['id','field','runs']],
   update_meta:['只改标题、作者或摘要',{title:str,author:str,digest:str}],
-  delete_block:['删除普通组件，需人工确认。模板可设置 hidden。',{id:str},['id']],
+  delete_block:['删除普通组件，协作模式下需确认。模板组件可设置 hidden。',{id:str},['id']],
   move_block:['移动组件，index 是移动后的零基位置',{id:str,index},['id','index']],
   batch_edit:['原子批量编辑。每项包含 name 和 args，最多 80 项',{edits:{type:'array',items:edit,maxItems:80,minItems:1}},['edits']],
   list_assets:['列出本稿图片与本轮 PDF 附件的 assetId、分组与源页。',{offset:index}],
@@ -35,24 +65,78 @@ const specs={
   undo:['撤销本轮最近一个工具操作，不影响以前的人工操作'],
   load_skill:['按名称加载业务规范',{id:str},['id']]
 }
+
+export const READ_ONLY_TOOLS=new Set([
+  'get_document','get_outline','get_selection','list_components','get_component_schema',
+  'list_assets','read_exam_pages','read_page','validate_document','get_document_diff','load_skill'
+])
+
 export const tools=Object.entries(specs).map(([name,[description,properties={},required]])=>({
   type:'function',function:{name,description,parameters:object(properties,required)}
 }))
-const limit=(s,n=2500)=>String(s??'').replace(/data:[^\s]*base64,[\w+/=]+/gi,'[图片]').slice(0,n)
+
+const RICH_KEYS=new Set(['text','body','title','intro','note','tip','cta','copyright'])
+const limit=(s,n=4000)=>String(s??'').replace(/data:[^\s]*base64,[\w+/=]+/gi,'[图片]').slice(0,n)
 const items=d=>d.blocks.flatMap(b=>b.type==='gallery'?b.items.map(it=>({it,groupId:b.id})):b.type==='image'?[{it:b}]:[])
 export const outline=d=>d.blocks.map(({id,type,role,hidden,items},index)=>({id,type,index,role,hidden,count:items?.length}))
-function readBlock(b){
+
+function readBlock(b,format='markup'){
   const {schema}=getComponentSchema(b.type)
   const fields={}
+  const styledFields=[]
+  const richRuns=format==='runs'?{}:undefined
+  const plainFields=format==='runs'?{}:undefined
   for(const k of Object.keys(schema.properties)){
     if(!Object.hasOwn(b,k))continue
     const v=b[k]
-    if(typeof v==='string')fields[k]=limit(v.replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]*>/g,'').replace(/&gt;/g,'>').replace(/&lt;/g,'<').replace(/&amp;/g,'&'))
-    else if(Array.isArray(v))fields[k]=v.slice(0,60)
-    else if(typeof v==='boolean'||typeof v==='number')fields[k]=v
+    const isRich=b.type!=='code'&&RICH_KEYS.has(k)
+    if(typeof v==='string'){
+      if(isRich){
+        if(hasRichStyle(v))styledFields.push(k)
+        fields[k]=limit(format==='plain'?richToPlain(v):richToMarkup(v))
+        if(format==='runs'){
+          richRuns[k]=parseRichRuns(v)
+          plainFields[k]=limit(richToPlain(v))
+        }
+      }else{
+        fields[k]=limit(v)
+      }
+    }else if(Array.isArray(v)){
+      if(b.type==='list'&&k==='items'){
+        const sliced=v.slice(0,60)
+        if(sliced.some(it=>typeof it==='string'&&hasRichStyle(it)))styledFields.push('items')
+        fields[k]=sliced.map(it=>typeof it==='string'?limit(format==='plain'?richToPlain(it):richToMarkup(it),1000):it)
+        if(format==='runs'){
+          richRuns.items=sliced.map(it=>parseRichRuns(it))
+          plainFields.items=sliced.map(it=>limit(richToPlain(it),1000))
+        }
+      }else{
+        fields[k]=v.slice(0,60)
+      }
+    }else if(typeof v==='boolean'||typeof v==='number'){
+      fields[k]=v
+    }
   }
-  return {id:b.id,type:b.type,role:b.role,fields}
+  return {
+    id:b.id,type:b.type,role:b.role,fields,
+    ...(styledFields.length?{styledFields}:{}),
+    ...(format==='runs'?{runs:richRuns,plain:plainFields}:{})
+  }
 }
+
+function matchPropType(p,v){
+  if(p.oneOf){
+    return p.oneOf.some(sub=>matchPropType(sub,v))
+  }
+  if(p.enum&&!p.enum.includes(v))return false
+  if(p.type==='integer')return Number.isSafeInteger(v)&&v>=(p.minimum??-Infinity)
+  if(p.type==='array')return Array.isArray(v)
+  if(p.type==='boolean')return typeof v==='boolean'
+  if(p.type==='string')return typeof v==='string'
+  if(p.type==='object')return v!==null&&typeof v==='object'&&!Array.isArray(v)
+  return true
+}
+
 function checkArgs(name,args){
   const schema=tools.find(t=>t.function.name===name)?.function.parameters
   if(!schema||!args||Array.isArray(args)||typeof args!=='object')throw Error('工具或参数无效')
@@ -61,10 +145,10 @@ function checkArgs(name,args){
   for(const k of schema.required)if(!Object.hasOwn(args,k))throw Error('缺少参数 '+k)
   for(const [k,v] of Object.entries(args)){
     const p=schema.properties[k]
-    if(!Object.hasOwn(schema.properties,k)||v==null||(p.enum&&!p.enum.includes(v))||
-      !(p.type==='integer'?Number.isSafeInteger(v)&&v>=0:p.type==='array'?Array.isArray(v):typeof v===p.type&&!Array.isArray(v)))throw Error('参数错误 '+k)
+    if(!Object.hasOwn(schema.properties,k)||v==null||!matchPropType(p,v))throw Error('参数错误 '+k)
   }
 }
+
 function checkBrand(d){
   const issues=inspectDraft(d)
   if(d.blocks[0]?.type!=='header'||d.blocks.at(-1)?.type!=='footer')issues.push({code:'brand',message:'请核对品牌页眉和页脚位置'})
@@ -74,9 +158,18 @@ function checkBrand(d){
 }
 
 // 每一轮只编辑独立副本。运行时无法从工具参数指定文件路径、网络目标或编辑权限。
-export function createSession({base,version,selection,file,confirmRisk,loadSkill,progress,assertCurrent}){
+export function createSession({base,version,selection,file,loadSkill,progress,assertCurrent,permissionMode,getPermissionMode,requestApproval,confirmRisk}){
   let doc=base, output=null, imported=false, diffFor=base, changes=[]
   const history=[]
+  const deniedReasons=[]
+  const gateway=createPermissionGateway({
+    getMode:()=>typeof getPermissionMode==='function'?getPermissionMode():(permissionMode||DEFAULT_PERMISSION_MODE),
+    requestApproval:requestApproval||(confirmRisk?async({items})=>{
+      const ok=await confirmRisk(items,doc)
+      return {approved:!!ok,abort:!ok}
+    }:undefined)
+  })
+
   function stage(next){
     if(history.length>=32)throw Error('本轮修改次数已达上限')
     history.push({doc,imported})
@@ -99,9 +192,10 @@ export function createSession({base,version,selection,file,confirmRisk,loadSkill
       case 'get_component_schema':return getComponentSchema(args.type)
       case 'load_skill':return loadSkill(id,signal)
       case 'get_document':{
+        const fmt=args.format||'markup'
         const blocks=id?doc.blocks.filter(b=>b.id===id):doc.blocks.slice(offset,offset+6)
         if(id&&!blocks.length)throw Error('组件不存在')
-        return {version,meta:doc.meta,exam:doc.exam,hasLink:!!doc.link,total:doc.blocks.length,blocks:blocks.map(readBlock)}
+        return {version,meta:doc.meta,exam:doc.exam,hasLink:!!doc.link,total:doc.blocks.length,format:fmt,blocks:blocks.map(b=>readBlock(b,fmt))}
       }
       case 'list_assets':{
         const assets=items(doc).map(({it,groupId})=>({assetId:it.id,groupId,name:it.name,page:it.page,hasText:!!it.text}))
@@ -154,9 +248,13 @@ export function createSession({base,version,selection,file,confirmRisk,loadSkill
           if(!e||!editNames.includes(e.name))throw Error('不允许这个编辑命令')
           checkArgs(e.name,e.args)
         }
-        const risks=edits.filter(e=>e.name==='delete_block'||e.args.props?.hidden===true)
-        if(risks.length&&!await confirmRisk(risks,doc))throw new DOMException('用户拒绝修改','AbortError')
+        const auth=await gateway.authorize(edits,doc)
         guard()
+        if(!auth.approved){
+          deniedReasons.push(auth.reason)
+          if(auth.abort)throw new DOMException(auth.reason,'AbortError')
+          return {ok:false,denied:true,error:auth.reason}
+        }
         const result=transact(doc,name,args,{version,expectedVersion:version,source:'agent',canWrite:true})
         // 只有两个栏目在本轮均被改写才可重新分栏。保留原文和页序，与本步共享撤销点。
         const topic=key=>result.doc.blocks.find(b=>b.role===key)
@@ -171,8 +269,17 @@ export function createSession({base,version,selection,file,confirmRisk,loadSkill
       }
     }
   }
-  return {execute,get doc(){return doc},get output(){return output},get imported(){return imported},diff:()=>{
-    if(diffFor!==doc){changes=diffDocuments(base,doc);diffFor=doc}
-    return changes
-  }}
+  return {
+    execute,
+    get doc(){return doc},
+    get base(){return base},
+    get output(){return output},
+    get imported(){return imported},
+    get permissionMode(){return gateway.mode},
+    get deniedReasons(){return deniedReasons.slice()},
+    diff:()=>{
+      if(diffFor!==doc){changes=diffDocuments(base,doc);diffFor=doc}
+      return changes
+    }
+  }
 }

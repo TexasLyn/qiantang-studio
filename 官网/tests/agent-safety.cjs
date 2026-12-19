@@ -34,10 +34,11 @@ require('./harness.cjs')(async({p,assert,shot})=>{
       }else{
         assert.equal(tail.role,'tool')
         if(turn==='reject')assert(JSON.parse(tail.content).error)
+        else if(turn==='risk')assert(JSON.parse(tail.content).denied)
         else assert(JSON.parse(tail.content).ok)
         arrived()
         await received
-        delta={content:'已完成检查'}
+        delta={content:turn==='risk'?'已尊重你的决定，未隐藏前言。':'已完成检查'}
       }
       const body='data: '+JSON.stringify({choices:[{delta}],usage:{prompt_tokens:120,completion_tokens:20,total_tokens:140}})+'\n\ndata: [DONE]\n\n'
       await r.fulfill({contentType:'text/event-stream',body}).catch(()=>{})
@@ -71,11 +72,16 @@ require('./harness.cjs')(async({p,assert,shot})=>{
   release()
   await end('已完成检查')
   assert.equal(await target.innerText(),'')
-  let denied=false
-  p.once('dialog',async d=>{denied=d.message().includes('隐藏');await d.dismiss()})
+  // 协作模式下高风险操作使用对话内审批卡（严禁浏览器原生 confirm 弹窗）
+  let nativeDialogFired=false
+  p.on('dialog',async d=>{nativeDialogFired=true;await d.dismiss()})
   await start('risk')
-  await end('已拒绝')
-  assert(denied)
+  await p.locator('.ag-approval').waitFor({timeout:6000})
+  await p.locator('.ag-approval [data-a="agentReject"]').click()
+  release()
+  await end('已尊重你的决定')
+  assert.equal(nativeDialogFired,false,'不应弹出浏览器原生 confirm 对话框')
+  assert.equal((await p.evaluate(async()=>{const s=await(await fetch('/api/state')).json();return (await(await fetch('/api/draft/'+s.drafts[0].id)).json()).doc.blocks.find(b=>b.role==='intro').hidden})),false)
   await start('conflict')
   await target.fill('人工修改优先')
   release()

@@ -20,7 +20,9 @@ const db=new DatabaseSync(join(data,'studio.sqlite'))
 db.exec(`PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY, rev INTEGER, updated INTEGER, title TEXT, body TEXT);
 CREATE TABLE IF NOT EXISTS papers(id TEXT PRIMARY KEY, rev INTEGER, updated INTEGER, snapshot TEXT);
-CREATE TABLE IF NOT EXISTS audit(id TEXT, rev INTEGER, time INTEGER, action TEXT);`)
+CREATE TABLE IF NOT EXISTS audit(id TEXT, rev INTEGER, time INTEGER, action TEXT);
+CREATE TABLE IF NOT EXISTS agent_threads(id TEXT PRIMARY KEY, draft_id TEXT NOT NULL, title TEXT, updated INTEGER NOT NULL, body TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_agent_threads_draft ON agent_threads(draft_id, updated DESC);`)
 const sessions=new Map(), attempts=new Map()
 const mime={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.woff2':'font/woff2','.png':'image/png','.svg':'image/svg+xml','.wasm':'application/wasm','.pdf':'application/pdf','.jpg':'image/jpeg','.webp':'image/webp'}
 function fail(status,message){throw Object.assign(Error(message),{status})}
@@ -112,12 +114,41 @@ const server=http.createServer(async(req,res)=>{
       if(Object.hasOwn(vendors,path))return file(join(root,'node_modules',vendors[path]))
       if(/^\/pdf\/(build|cmaps|standard_fonts|wasm)\/[\w.-]+$/.test(path))return file(join(root,'node_modules/pdfjs-dist',path.slice(5)))
       if(path.startsWith('/media/')&&asset.test(path.slice(7)))return file(filePath(path.slice(7)))
+      if(path==='/api/skills'){
+        const list=SKILL_SLUGS.map(slug=>{
+          const f=join(root,'skills',slug,'SKILL.md')
+          if(!fs.existsSync(f))return null
+          const raw=fs.readFileSync(f,'utf8')
+          const desc=raw.match(/^description:\s*(.+)$/m)?.[1]?.trim()||''
+          const heading=raw.match(/^#\s+(.+)$/m)?.[1]?.trim()||slug
+          return {id:slug,label:heading,description:desc}
+        }).filter(Boolean)
+        return send({skills:list})
+      }
       if(path.startsWith('/api/skills/')){
         const slug=path.slice('/api/skills/'.length)
         if(!SKILL_SLUGS.includes(slug))fail(404,'技能不存在')
         const file=join(root,'skills',slug,'SKILL.md')
         if(!fs.existsSync(file))fail(404,'技能不存在')
         return send({content:fs.readFileSync(file,'utf8')})
+      }
+      if(path==='/api/threads'){
+        const draftId=new URL(req.url,'http://localhost').searchParams.get('draftId')||''
+        if(draftId&&!/^[\w-]{6,80}$/.test(draftId))fail(400,'草稿标识无效')
+        const rows=draftId
+          ?db.prepare('SELECT id,draft_id,title,updated,body FROM agent_threads WHERE draft_id=? ORDER BY updated DESC LIMIT 40').all(draftId)
+          :db.prepare('SELECT id,draft_id,title,updated,body FROM agent_threads ORDER BY updated DESC LIMIT 40').all()
+        return send({threads:rows.map(r=>{
+          let turnCount=0,preview=''
+          try{
+            const parsed=JSON.parse(r.body)
+            const items=Array.isArray(parsed?.items)?parsed.items:[]
+            turnCount=items.filter(x=>x?.type==='user_message').length
+            const lastUser=[...items].reverse().find(x=>x?.type==='user_message')
+            preview=String(lastUser?.text||'').slice(0,80)
+          }catch{}
+          return {id:r.id,draftId:r.draft_id,title:r.title||'新对话',updated:r.updated,turnCount,preview}
+        })})
       }
       if(path==='/api/models'){
         const provider=new URL(req.url,'http://localhost').searchParams.get('provider')||''
@@ -154,6 +185,31 @@ const server=http.createServer(async(req,res)=>{
           if(!asset.test(key)||!key.endsWith('.pdf'))fail(400,'请指定有效 PDF')
           return fs.readFileSync(filePath(key))
         }))
+      }
+    }
+    const threadMatch=path.match(/^\/api\/threads\/([\w-]{6,80})$/)
+    if(threadMatch){
+      const tid=threadMatch[1]
+      if(method==='GET'){
+        const row=db.prepare('SELECT id,draft_id,title,updated,body FROM agent_threads WHERE id=?').get(tid)
+        if(!row)fail(404,'会话不存在')
+        return send({id:row.id,draftId:row.draft_id,title:row.title,updated:row.updated,thread:JSON.parse(row.body)})
+      }
+      if(method==='PUT'){
+        const raw=await read(req,2*1024*1024)
+        let input
+        try{input=JSON.parse(raw)}catch{fail(400,'无法读取会话数据')}
+        const draftId=String(input?.draftId||'')
+        if(!/^[\w-]{6,80}$/.test(draftId))fail(400,'草稿标识无效')
+        if(!input?.thread||typeof input.thread!=='object'||Array.isArray(input.thread))fail(400,'会话数据格式无效')
+        const title=String(input.title||input.thread.title||'新对话').slice(0,120)
+        const now=Date.now()
+        db.prepare('INSERT OR REPLACE INTO agent_threads VALUES(?,?,?,?,?)').run(tid,draftId,title,now,JSON.stringify(input.thread))
+        return send({ok:true,updated:now})
+      }
+      if(method==='DELETE'){
+        db.prepare('DELETE FROM agent_threads WHERE id=?').run(tid)
+        return send({ok:true})
       }
     }
     const match=path.match(/^\/api\/(draft|publish)\/([\w-]{6,80})$/)
