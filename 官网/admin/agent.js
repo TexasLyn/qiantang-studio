@@ -89,7 +89,10 @@ function summarizeResult(name, result) {
     if (Array.isArray(result?.pages)) return `已读 ${result.pages.length} 页`;
     return `已读 ${result?.text?.length || 0} 字`;
   }
-  if (name === 'inspect_material_visual') return result?.supported ? '视觉就绪' : '当前模型不支持视觉';
+  if (name === 'inspect_material_visual') {
+    if (!result?.supported) return '当前模型不支持视觉';
+    return result?.attached ? `已传入视觉帧 (${result.width || 0}×${result.height || 0})` : '视觉就绪';
+  }
   if (name === 'cite_material') return result?.citation?.label || '已登记引用';
   if (name === 'ask_user') return result?.status === 'submitted' ? '用户已提交' : '用户已取消';
   if (name === 'batch_edit') return (result?.result?.results?.length || 0) + ' 项编辑';
@@ -115,6 +118,7 @@ export function createAgent(api) {
   let references = []; // [{ kind: 'material'|'block', id, label, scope?, ext?, page? }]
   let uploads = []; // [{ id, name, status }]
   let useSelection = true;
+  let debugMode = (() => { try { return sessionStorage.getItem('qt-agent-debug') === '1'; } catch { return false; } })();
   let status = '准备就绪';
   let active = null; // { ctrl, turnId, committed }
   let frame = null;
@@ -233,6 +237,7 @@ export function createAgent(api) {
         ...it,
         canUndo,
         canRevert,
+        showDebug: debugMode,
         hasExport: !!(snap?.output?.kind === 'export_wechat_html')
       };
     });
@@ -475,8 +480,47 @@ export function createAgent(api) {
       approvals: [],
       interactions: [],
       citations: [],
+      debug: null,
       promptText: prompt
     };
+    const loadedSkills = new Set(chosenSkillId ? [chosenSkillId] : []);
+    const gatewayDenied = [];
+    const redactDiag = s => String(s || '')
+      .replace(/Bearer\s+[A-Za-z0-9._\-+/=]{6,}/gi, 'Bearer [REDACTED]')
+      .replace(/data:[^;\s]+;base64,[A-Za-z0-9+/=]{20,}/gi, '[BASE64_OMITTED]')
+      .slice(0, 400);
+    const buildDebugSnapshot = (taskObj, errMsg = '') => ({
+      model: {
+        provider: sessionConfig.provider,
+        modelId: modelOf(api) || sessionConfig.selectedModel || sessionConfig.model || '',
+        transport: (sessionConfig.provider === 'magpie' || sessionConfig.provider === 'newapi') ? 'streamProxy (pi-ai)' : 'direct',
+        vision: !!sessionConfig.vision,
+        budget: sessionConfig.budget || 128000,
+        capabilities: sessionConfig.capabilities || null
+      },
+      usage: turn.usage || null,
+      elapsedMs: Math.max(0, Date.now() - turn.startedAt),
+      skillsLoaded: [...loadedSkills],
+      contextSources: {
+        draftVersion: version,
+        blockCount: base?.blocks?.length || 0,
+        hasSelection: !!selection,
+        refMaterials: turnRefs.filter(r => r.kind === 'material').length,
+        refBlocks: turnRefs.filter(r => r.kind === 'block').length,
+        totalMaterials: cachedMaterials.length,
+        visionFrames: taskObj?.visionFramesCount || 0
+      },
+      permissionMode: currentThread.permissionMode,
+      deniedReasons: [...new Set([...gatewayDenied, ...(taskObj?.deniedReasons || [])])],
+      toolCalls: turn.steps.map(s => ({
+        name: s.name,
+        argsPreview: redactDiag(s.argsPreview || ''),
+        status: s.status,
+        durationMs: s.durationMs || 0,
+        summary: redactDiag(s.summary || '')
+      })),
+      error: errMsg ? redactDiag(errMsg) : ''
+    });
     currentThread.items.push(userItem, turn);
     paint();
 
@@ -495,6 +539,7 @@ export function createAgent(api) {
       if (type === 'retry') status = text || '正在重试…';
       if (type === 'call') {
         status = '正在调用 ' + (name || '工具');
+        if (name === 'load_skill' && args?.id) loadedSkills.add(String(args.id));
         turn.steps.push({
           callId: callId || uid('c'),
           name,
@@ -734,6 +779,7 @@ export function createAgent(api) {
             const auth = await permissionGateway.authorize(edits, task.doc);
             assertCurrent();
             if (!auth.approved) {
+              if (auth.reason) gatewayDenied.push(auth.reason);
               return { block: true, reason: auth.reason, terminate: !!auth.abort };
             }
           } finally {
@@ -830,6 +876,7 @@ export function createAgent(api) {
       ].slice(-16);
       currentThread.provider = prov;
       turn.usage = result.usage;
+      turn.debug = buildDebugSnapshot(task);
       turn.status = 'completed';
       turn.finishedAt = Date.now();
       status = turn.changeState === 'pending' ? '待审阅修改' : applied ? '已应用' : '已完成';
@@ -854,6 +901,7 @@ export function createAgent(api) {
       turn.error = signal.aborted
         ? '任务已取消，未提交修改。'
         : (e?.message || '任务执行异常');
+      turn.debug = buildDebugSnapshot(null, turn.error);
       status = applied ? '已应用，保存失败' : signal.aborted ? '已取消' : '本轮未应用';
     } finally {
       window.removeEventListener('beforeunload', onBeforeUnload);
@@ -968,6 +1016,7 @@ export function createAgent(api) {
       `<button type="button" class="ag-pop-item" data-a="analyze"><b>视觉试题简析（旧版回退）</b><small>支持扫描件图片视觉识别</small></button>` +
       `<button type="button" class="ag-pop-item" data-a="layout"><b>选段排版（旧版回退）</b><small>将选中段落转为 Markdown 排版</small></button>` +
       `<button type="button" class="ag-pop-item" data-a="settings"><b>模型与预算设置</b><small>切换服务商、测试工具调用</small></button>` +
+      `<button type="button" class="ag-pop-item${debugMode ? ' is-on' : ''}" data-a="agentToggleDebug"><b>开发者调试视图${debugMode ? ' ✓' : ''}</b><small>展开模型能力、Token/缓存、工具耗时与拦截诊断</small></button>` +
       `<button type="button" class="ag-pop-item is-danger" data-a="agentClear"><b>清空当前对话</b><small>开启空白会话，不删除资料库</small></button>`,
       anchor
     );
@@ -1107,6 +1156,12 @@ export function createAgent(api) {
         $('#agent-prompt')?.focus();
         return;
       }
+      case 'agentToggleDebug':
+        debugMode = !debugMode;
+        try { sessionStorage.setItem('qt-agent-debug', debugMode ? '1' : '0'); } catch {}
+        paint();
+        api.toast(debugMode ? '已开启开发者调试详情' : '已隐藏开发者调试详情');
+        return;
       case 'agentClear':
       case 'agentNewThread':
         await flushPersist();

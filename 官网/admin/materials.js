@@ -219,7 +219,39 @@ export async function deleteMaterial(id, { draftId = '', threadId = '' } = {}) {
   return request('/api/materials/' + encodeURIComponent(id) + '?' + qs.toString(), 'DELETE');
 }
 
-/* 按需将 PDF 指定页渲染为视觉图像（供资料预览与未来视觉模型调用，绝不改动文章画布） */
+const MAX_VISION_IMAGE_BYTES = 420 * 1024;
+
+function dataUrlToParts(dataUrl) {
+  const m = String(dataUrl || '').match(/^data:([^;]+);base64,(.+)$/);
+  if (!m) throw Error('图像编码失败');
+  const mimeType = m[1];
+  const base64 = m[2];
+  const bytes = Math.floor((base64.length * 3) / 4);
+  return { dataUrl, mimeType, base64, bytes };
+}
+
+function encodeCanvasWithinBudget(canvas, maxBytes = MAX_VISION_IMAGE_BYTES) {
+  const qualities = [0.85, 0.74, 0.62, 0.5];
+  let best = null;
+  for (const q of qualities) {
+    best = dataUrlToParts(canvas.toDataURL('image/jpeg', q));
+    if (best.bytes <= maxBytes) return { ...best, width: canvas.width, height: canvas.height };
+  }
+  // 若仍然偏大则等比降采样一次，保障视觉请求体可控
+  const scale = Math.max(0.5, Math.sqrt(maxBytes / Math.max(best.bytes, 1)));
+  const small = document.createElement('canvas');
+  try {
+    small.width = Math.max(320, Math.round(canvas.width * scale));
+    small.height = Math.max(240, Math.round(canvas.height * scale));
+    small.getContext('2d').drawImage(canvas, 0, 0, small.width, small.height);
+    const out = dataUrlToParts(small.toDataURL('image/jpeg', 0.72));
+    return { ...out, width: small.width, height: small.height };
+  } finally {
+    small.width = small.height = 0;
+  }
+}
+
+/* 按需将 PDF 指定页渲染为视觉图像（供资料预览与多模态视觉模型输入，绝不改动文章画布） */
 export async function renderMaterialPdfPage(fileKey, pageNum = 1, maxWidth = 1280, signal) {
   const res = await fetch(media(fileKey), { signal });
   if (!res.ok) throw Error('无法读取 PDF 原件');
@@ -248,8 +280,8 @@ export async function renderMaterialPdfPage(fileKey, pageNum = 1, maxWidth = 128
       canvas.width = Math.ceil(viewport.width);
       canvas.height = Math.ceil(viewport.height);
       await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
-      return { page: target, totalPages: pdf.numPages, width: canvas.width, height: canvas.height, dataUrl };
+      const encoded = encodeCanvasWithinBudget(canvas);
+      return { page: target, totalPages: pdf.numPages, ...encoded };
     } finally {
       canvas.width = canvas.height = 0;
       page.cleanup();
@@ -258,6 +290,46 @@ export async function renderMaterialPdfPage(fileKey, pageNum = 1, maxWidth = 128
     signal?.removeEventListener?.('abort', onAbort);
     await task.destroy();
   }
+}
+
+/* 将资料库图片或画布素材按分辨率与体积预算编码为视觉输入帧 */
+export async function renderImageSourceForVision(src, maxWidth = 1280, signal) {
+  signal?.throwIfAborted?.();
+  const res = await fetch(src, { signal });
+  if (!res.ok) throw Error('无法读取图片资源');
+  const blob = await res.blob();
+  signal?.throwIfAborted?.();
+  const objUrl = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(Error('无法解码图片资源'));
+      el.src = objUrl;
+    });
+    signal?.throwIfAborted?.();
+    const natW = img.naturalWidth || 1;
+    const natH = img.naturalHeight || 1;
+    const scale = Math.min(1, maxWidth / Math.max(natW, natH));
+    const canvas = document.createElement('canvas');
+    try {
+      canvas.width = Math.max(1, Math.round(natW * scale));
+      canvas.height = Math.max(1, Math.round(natH * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return encodeCanvasWithinBudget(canvas);
+    } finally {
+      canvas.width = canvas.height = 0;
+    }
+  } finally {
+    URL.revokeObjectURL(objUrl);
+  }
+}
+
+export async function renderMaterialImageForVision(fileKey, maxWidth = 1280, signal) {
+  return renderImageSourceForVision(media(fileKey), maxWidth, signal);
 }
 
 /* 取回资料库里的原始文件为 File 对象（供用户/Agent 明确导入画布时复用 ingest） */

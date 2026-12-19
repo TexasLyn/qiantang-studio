@@ -394,3 +394,17 @@ header .quick{color:var(--brand-600);background:var(--tint);font-weight:600}
 .mat-pdf-img{display:block;margin:0 auto;max-width:100%;height:auto;box-shadow:0 4px 16px -8px rgba(16,32,29,.25)}
 .mat-text-pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.7 var(--sans);color:var(--ink)}
 .mat-more-note{font-size:11.5px;color:var(--ink-4);margin-top:8px}
+.ag-debug{margin-top:6px;border:1px dashed var(--line);border-radius:8px;background:var(--bg);font-size:11.5px;color:var(--ink-3)}
+.ag-debug>summary{cursor:pointer;padding:5px 8px;user-select:none;color:var(--ink-3);list-style:none}
+.ag-debug>summary::-webkit-details-marker{display:none}
+.ag-debug[open]>summary{border-bottom:1px dashed var(--line);color:var(--ink-2)}
+.ag-dbg-body{padding:7px 9px;display:flex;flex-direction:column;gap:5px}
+.ag-dbg-row{display:flex;gap:8px;line-height:1.45;align-items:baseline}
+.ag-dbg-row>span{flex:0 0 68px;color:var(--ink-4)}
+.ag-dbg-row>b{font-weight:500;color:var(--ink-2);word-break:break-word}
+.ag-dbg-row>b.is-warn{color:#b45309}
+.ag-dbg-row>b.is-err{color:#b91c1c}
+.ag-dbg-table{width:100%;border-collapse:collapse;margin-top:4px;font-size:11px}
+.ag-dbg-table th,.ag-dbg-table td{border-top:1px solid var(--line);padding:3px 4px;text-align:left;vertical-align:top;word-break:break-word}
+.ag-dbg-table th{color:var(--ink-4);font-weight:500}
+.ag-dbg-table code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px}

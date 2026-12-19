@@ -217,6 +217,59 @@ function renderTurnError(turn) {
   `</div>`;
 }
 
+function renderTurnDebug(turn) {
+  const d = turn.debug;
+  if (!turn.showDebug || !d) return '';
+  const m = d.model || {};
+  const u = d.usage || turn.usage || {};
+  const ctx = d.contextSources || {};
+  const capBadges = [
+    m.transport || '',
+    m.vision ? '视觉开启' : '纯文本',
+    m.capabilities?.reasoning ? '推理模型' : '',
+    m.capabilities?.context ? `${Math.round(m.capabilities.context / 1000)}K 上下文` : ''
+  ].filter(Boolean).join(' · ');
+  const tokenLine = [
+    `输入 ${fmtNum(u.prompt_tokens || 0)}`,
+    `输出 ${fmtNum(u.completion_tokens || 0)}`,
+    `合计 ${fmtNum(u.total_tokens || 0)}${u.estimated ? ' (估)' : ''}`,
+    u.cache_read_tokens ? `缓存命中 ${fmtNum(u.cache_read_tokens)}` : '',
+    u.reasoning_tokens ? `推理 ${fmtNum(u.reasoning_tokens)}` : ''
+  ].filter(Boolean).join(' · ');
+  const skillsLine = d.skillsLoaded?.length ? d.skillsLoaded.join(', ') : '无（默认通用规范）';
+  const ctxLine = [
+    `文档 v${ctx.draftVersion ?? '-'} (${ctx.blockCount ?? 0} 组件)`,
+    ctx.hasSelection ? '含选区' : '无选区',
+    ctx.refMaterials ? `@资料 ${ctx.refMaterials}` : '',
+    ctx.refBlocks ? `@组件 ${ctx.refBlocks}` : '',
+    `资料目录 ${ctx.totalMaterials ?? 0}`,
+    ctx.visionFrames ? `视觉帧 ${ctx.visionFrames}` : ''
+  ].filter(Boolean).join(' · ');
+  const toolRows = (d.toolCalls || []).map((t, i) =>
+    `<tr><td>${i + 1}</td><td><code>${tx(t.name)}</code></td><td>${tx(t.status)}</td><td>${t.durationMs ? `${t.durationMs}ms` : '-'}</td><td>${tx(t.argsPreview || '-')}</td><td>${tx(t.summary || '-')}</td></tr>`
+  ).join('');
+  const deniedHtml = d.deniedReasons?.length
+    ? `<div class="ag-dbg-row"><span>权限拦截</span><b class="is-warn">${tx(d.deniedReasons.join('；'))}</b></div>`
+    : '';
+  const errHtml = d.error
+    ? `<div class="ag-dbg-row"><span>诊断错误</span><b class="is-err">${tx(d.error)}</b></div>`
+    : '';
+  return `<details class="ag-debug">` +
+    `<summary>调试详情 · ${tx(m.provider || '-')} / ${tx(m.modelId || '-')} · ${(d.toolCalls || []).length} 次工具调用${d.elapsedMs ? ` · ${d.elapsedMs}ms` : ''}</summary>` +
+    `<div class="ag-dbg-body">` +
+      `<div class="ag-dbg-row"><span>模型与能力</span><b>${tx(m.modelId || '-')}（${tx(capBadges)}）</b></div>` +
+      `<div class="ag-dbg-row"><span>Token 用量</span><b>${tx(tokenLine)}</b></div>` +
+      `<div class="ag-dbg-row"><span>加载 Skill</span><b>${tx(skillsLine)}</b></div>` +
+      `<div class="ag-dbg-row"><span>上下文来源</span><b>${tx(ctxLine)}</b></div>` +
+      deniedHtml +
+      errHtml +
+      (toolRows
+        ? `<table class="ag-dbg-table"><thead><tr><th>#</th><th>工具</th><th>状态</th><th>耗时</th><th>参数</th><th>结果</th></tr></thead><tbody>${toolRows}</tbody></table>`
+        : '') +
+    `</div>` +
+  `</details>`;
+}
+
 function renderTurnFooter(turn) {
   if (turn.status === 'running' || turn.status === 'waiting') return '';
   const parts = [];
@@ -224,15 +277,22 @@ function renderTurnFooter(turn) {
   if (turn.usage?.total_tokens) {
     parts.push(`${fmtNum(turn.usage.total_tokens)} Token${turn.usage.estimated ? ' (估)' : ''}`);
   }
+  if (turn.usage?.cache_read_tokens) {
+    parts.push(`缓存 ${fmtNum(turn.usage.cache_read_tokens)}`);
+  }
+  if (turn.debug?.contextSources?.visionFrames) {
+    parts.push(`视觉 ${turn.debug.contextSources.visionFrames} 帧`);
+  }
   const acts = [];
   if (turn.hasExport) {
     acts.push(`<button type="button" class="ag-mini is-brand" data-a="agentDownload" data-v="${at(turn.id)}">下载微信 HTML</button>`);
   }
-  if (!parts.length && !acts.length) return '';
+  const dbgHtml = renderTurnDebug(turn);
+  if (!parts.length && !acts.length && !dbgHtml) return '';
   return `<div class="ag-turn-foot">` +
     `<span class="ag-turn-meta">${tx(parts.join(' · '))}</span>` +
     (acts.length ? `<span class="ag-turn-acts">${acts.join('')}</span>` : '') +
-  `</div>`;
+  `</div>` + dbgHtml;
 }
 
 export function createAgentRenderer(panel) {
@@ -446,7 +506,7 @@ export function createAgentRenderer(panel) {
     }
 
     const footHost = el.querySelector('.ag-turn-footer');
-    const footSig = `${turn.status}|${turn.stepCount}|${turn.usage?.total_tokens || 0}|${turn.usage?.estimated ? 1 : 0}|${turn.hasExport ? 1 : 0}`;
+    const footSig = `${turn.status}|${turn.stepCount}|${turn.usage?.total_tokens || 0}|${turn.usage?.cache_read_tokens || 0}|${turn.usage?.estimated ? 1 : 0}|${turn.hasExport ? 1 : 0}|${turn.showDebug ? 1 : 0}|${turn.debug?.elapsedMs || 0}|${turn.debug?.contextSources?.visionFrames || 0}`;
     if (force || footHost.dataset.sig !== footSig) {
       footHost.dataset.sig = footSig;
       footHost.innerHTML = renderTurnFooter(turn);

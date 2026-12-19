@@ -1,23 +1,25 @@
 import {request,role,srcOf} from './model.js'
 import {runPiAgent} from './pi-adapter.js'
 
-export const config={provider:'direct',url:'',model:'',selectedModel:'',key:'',vision:false,instruction:'',budget:128000}
+export const config={provider:'direct',url:'',model:'',selectedModel:'',key:'',vision:false,instruction:'',budget:128000,capabilities:null}
 // 刷新页面后只恢复同一标签页选择的服务端模型。请求时服务端仍校验可选项。
 const preference='qt-server-model'
 export function rememberChoice(){
   try{
-    const {provider,selectedModel,budget}=config
+    const {provider,selectedModel,budget,vision,capabilities}=config
     if(provider==='direct')sessionStorage.removeItem(preference)
-    else sessionStorage.setItem(preference,JSON.stringify({provider,selectedModel,budget}))
+    else sessionStorage.setItem(preference,JSON.stringify({provider,selectedModel,budget,vision:!!vision,capabilities:capabilities||null}))
   }catch{}
 }
 export function restoreChoice(state){
   try{
-    const {provider,selectedModel,budget}=JSON.parse(sessionStorage.getItem(preference)||'{}')
+    const {provider,selectedModel,budget,vision,capabilities}=JSON.parse(sessionStorage.getItem(preference)||'{}')
     if(['magpie','newapi'].includes(provider)&&state[provider]&&typeof selectedModel==='string'){
       config.provider=provider
       config.selectedModel=selectedModel
       if([64000,128000,256000].includes(budget))config.budget=budget
+      if(typeof vision==='boolean')config.vision=vision
+      if(capabilities&&typeof capabilities==='object')config.capabilities=capabilities
     }
   }catch{}
 }

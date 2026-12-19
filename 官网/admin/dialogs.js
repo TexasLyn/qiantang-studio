@@ -227,7 +227,9 @@ function settings(api,after){
       invalidate()
       picked=v
       if($('#provider').value==='direct')$('#model').value=v
-      render();say('modelState','已选 '+labelFor(v)+' · 保存后生效','ok')
+      const meta=details.get(v)
+      if(typeof meta?.vision==='boolean')$('#vision').checked=meta.vision
+      render();say('modelState','已选 '+labelFor(v)+(meta?.vision?' · 支持视觉':'')+' · 保存后生效','ok')
     })
   }
   const discover=async()=>{
@@ -245,6 +247,8 @@ function settings(api,after){
       if(provider==='direct')picked=$('#model').value.trim()
       else if(!picked)picked=fallback
       if(picked&&models.includes(picked))models=[picked,...models.filter(m=>m!==picked)]
+      const meta=details.get(picked)
+      if(typeof meta?.vision==='boolean')$('#vision').checked=meta.vision
       render()
       say('modelState',models.length+' 个模型 · '+(picked?'已选 '+labelFor(picked):'请选择模型')+' · 能力由服务商标注，请实测工具调用',models.length?'ok':'warn')
     }catch(e){
@@ -274,7 +278,15 @@ function settings(api,after){
     const s=session()
     if(s.provider!=='direct'&&!picked&&api.state[s.provider]==='自动选择')throw Error('请先选择模型')
     const selected=s.provider==='direct'?s.model:picked
-    Object.assign(config,{budget:Number($('#agentBudget').value),displayName:labelFor(selected),provider:s.provider,vision:s.vision,selectedModel:s.provider==='direct'?'':picked})
+    const meta=details.get(selected)||null
+    Object.assign(config,{
+      budget:Number($('#agentBudget').value),
+      displayName:labelFor(selected),
+      provider:s.provider,
+      vision:s.vision,
+      selectedModel:s.provider==='direct'?'':picked,
+      capabilities:meta?{vision:meta.vision,tools:meta.tools,reasoning:meta.reasoning,context:meta.context}:null
+    })
     if(s.provider==='direct')Object.assign(config,{key:s.key,model:s.model,url:s.url})
     rememberChoice()
     closeDialog();api.render();api.toast('AI 设置已更新');after?.()
