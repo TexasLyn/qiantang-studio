@@ -570,6 +570,27 @@ export function compactDomainContext(
         }
       : null;
 
+    // 按 (assistant + 紧随 toolResult) 或独立消息分组，确保不破坏 tool_call / toolResult 配对
+    const groupInteractions = (list) => {
+      const groups = [];
+      let i = 0;
+      while (i < list.length) {
+        const m = list[i];
+        if (m?.role === 'assistant') {
+          const g = [m];
+          i++;
+          while (i < list.length && list[i]?.role === 'toolResult') {
+            g.push(list[i++]);
+          }
+          groups.push(g);
+        } else {
+          groups.push([m]);
+          i++;
+        }
+      }
+      return groups;
+    };
+
     if (lastUserIdx > 0) {
       const currentTurn = out.slice(lastUserIdx);
       const earlier = out.slice(0, lastUserIdx).filter((m) => m?.role !== 'system');
@@ -578,21 +599,22 @@ export function compactDomainContext(
         estimateTokens(systems) +
         estimateTokens(currentTurn) +
         (checkpointMsg ? estimateTokens(checkpointMsg) : 0);
-      const keptEarlier = [];
-      for (let i = earlier.length - 1; i >= 0; i--) {
-        const cost = estimateMessageTokens(earlier[i]);
+      const earlierGroups = groupInteractions(earlier);
+      const keptGroups = [];
+      for (let i = earlierGroups.length - 1; i >= 0; i--) {
+        const cost = estimateTokens(earlierGroups[i]);
         if (used + cost <= targetInputBudget) {
-          keptEarlier.unshift(earlier[i]);
+          keptGroups.unshift(...earlierGroups[i]);
           used += cost;
         } else {
           break;
         }
       }
-      droppedMessages += earlier.length - keptEarlier.length;
+      droppedMessages += earlier.length - keptGroups.length;
       out = [
         ...systems,
         ...(droppedMessages > 0 && checkpointMsg ? [checkpointMsg] : []),
-        ...keptEarlier,
+        ...keptGroups,
         ...currentTurn,
       ];
     }
@@ -601,23 +623,8 @@ export function compactDomainContext(
     if (fixedOverhead + estimateTokens(out) > targetInputBudget) {
       const sysList = out.filter((m) => m?.role === 'system');
       const nonSys = out.filter((m) => m?.role !== 'system');
-      // 按 (assistant + 紧随 toolResult) 或独立 user 分组，确保不破坏 tool_call / toolResult 配对
-      const groups = [];
-      let idx = 0;
-      while (idx < nonSys.length) {
-        const m = nonSys[idx];
-        if (m?.role === 'assistant') {
-          const g = [m];
-          idx++;
-          while (idx < nonSys.length && nonSys[idx]?.role === 'toolResult') {
-            g.push(nonSys[idx++]);
-          }
-          groups.push(g);
-        } else {
-          groups.push([m]);
-          idx++;
-        }
-      }
+      // 复用交互分组，确保不破坏 tool_call / toolResult 配对
+      const groups = groupInteractions(nonSys);
       if (groups.length > 4) {
         const tailKeep = groups.slice(-2);
         const headUser = groups.find((g) => g[0]?.role === 'user' && !(typeof g[0].content === 'string' && g[0].content.startsWith('【钱塘化韵任务状态锚点')));

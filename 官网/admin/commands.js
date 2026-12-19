@@ -747,24 +747,39 @@ export function revertSelectedChanges(current,base,revertIds){
   }
   if(ids.has('doc:link'))out.link=base.link;
   if(ids.has('doc:code'))out.code=base.code;
-  const baseMap=new Map(base.blocks.map(b=>[b.id,b]));
-  const nextBlocks=[];
-  for(const cb of out.blocks){
-    if(ids.has(cb.id)){
-      if(baseMap.has(cb.id))nextBlocks.push(structuredClone(baseMap.get(cb.id)));
-    }else{
-      nextBlocks.push(cb);
-    }
-  }
+  const baseIdx=new Map(base.blocks.map((b,i)=>[b.id,i]));
+  const curBlocks=out.blocks;
+  const nextBlocks=curBlocks.filter(cb=>!ids.has(cb.id));
   for(let i=0;i<base.blocks.length;i++){
     const bb=base.blocks[i];
-    if(ids.has(bb.id)&&!nextBlocks.some(x=>x.id===bb.id)){
-      const prevId=base.blocks[i-1]?.id;
-      const prevIdx=prevId?nextBlocks.findIndex(x=>x.id===prevId):-1;
-      const footerIdx=nextBlocks.findIndex(x=>x.type==='footer');
-      const pos=prevIdx>=0?prevIdx+1:(footerIdx<0?nextBlocks.length:footerIdx);
-      nextBlocks.splice(pos,0,structuredClone(bb));
+    if(!ids.has(bb.id))continue;
+    const region=blockPosition(bb);
+    if(region==='first'){nextBlocks.unshift(structuredClone(bb));continue;}
+    if(region==='last'){nextBlocks.push(structuredClone(bb));continue;}
+    let prevIdx=-1,nextIdx=-1;
+    for(let k=0;k<nextBlocks.length;k++){
+      const bi=baseIdx.get(nextBlocks[k].id);
+      if(bi===undefined)continue;
+      if(bi<i){if(k>prevIdx)prevIdx=k;}
+      else if(bi>i&&(nextIdx<0||k<nextIdx))nextIdx=k;
     }
+    const low=prevIdx+1;
+    const high=nextIdx<0?nextBlocks.length:nextIdx;
+    let pref=low;
+    const ci=curBlocks.findIndex(cb=>cb.id===bb.id);
+    if(ci>=0){
+      const prevU=curBlocks.slice(0,ci).reverse().find(cb=>!ids.has(cb.id));
+      const nextU=curBlocks.slice(ci+1).find(cb=>!ids.has(cb.id));
+      if(nextU){
+        const k=nextBlocks.findIndex(x=>x.id===nextU.id);
+        if(k>=0)pref=k;
+      }else if(prevU){
+        const k=nextBlocks.findIndex(x=>x.id===prevU.id);
+        if(k>=0)pref=k+1;
+      }else pref=nextBlocks.length;
+    }
+    const at=low<=high?Math.min(Math.max(pref,low),high):low;
+    nextBlocks.splice(at,0,structuredClone(bb));
   }
   out.blocks=nextBlocks;
   return out;

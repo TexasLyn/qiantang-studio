@@ -10,6 +10,9 @@ const root=resolve(import.meta.dirname,'../..')
 const args=process.argv.slice(2)
 const develop=args.includes('--develop')
 const live=args.includes('--live')
+const resume=args.find(a=>a.startsWith('--resume='))?.slice(9)
+if(resume&&!/^\d+$/.test(resume))throw Error('invalid run id')
+const previous=resume?JSON.parse(readFileSync(join(root,'output/lab',resume,'report.json'),'utf8')):null
 const base=git(root,'rev-parse','HEAD')
 const budget={jobs:2,attempts:2,turns:12,seconds:1200,model:'DeepSeek-Flash'}
 const q=join(homedir(),'.codex/skills/qoder-delegate/scripts/qoder.py')
@@ -36,7 +39,8 @@ const report={base,budget,before,reviews,evolution:evolve(reviews),queue,jobs:[]
 const save=()=>write('report',report)
 save()
 console.log(folder,queue)
-if(develop&&git(root,'status','--porcelain'))throw Error('Require a clean committed baseline')
+if(previous&&previous.base!==base)throw Error('resume requires original commit')
+if(develop&&!previous&&git(root,'status','--porcelain'))throw Error('Require a clean committed baseline')
 function exec(bin,params,cwd,seconds,input){
   const remaining=1000*budget.seconds-(Date.now()-start)
   if(remaining<1000)throw Error('deadline')
@@ -49,7 +53,7 @@ function evaluate(tree){
   const {success,checks,tools,usage,ms,model}=JSON.parse(raw.trim().split('\n').at(-1))
   return {success,checks,tools,usage,ms,model}
 }
-if(live){report.reference=evaluate(root);save()}
+if(live){report.reference=previous?.reference||evaluate(root);save()}
 if(develop)for(const kind of queue){
   const [file,task]=contracts[kind]
   const evidence=before.failures.filter(f=>f.kind===kind)
@@ -62,9 +66,11 @@ if(develop)for(const kind of queue){
       const request={task,context:'独立程序复现，输入与实际输出 '+JSON.stringify(evidence),
         constraints:'仅写指定函数。禁止递归委派、外部操作、凭据、导入、新增依赖、修改测试和门禁、案例特判。改动小于90行。',
         deliverables:'完成实现并简述删除的重复逻辑和风险',acceptance:'历史用例和上述不变量全部通过。'}
-      const lines=exec(q,['run','--kind','implementation','--model',budget.model,'--timeout','360','--turns',String(budget.turns),
+      const reuse=previous?.jobs.find(j=>j.kind===kind&&j.id)?.id
+      if(previous&&!reuse)throw Error('no candidate')
+      const lines=reuse?'':exec(q,['run','--kind','implementation','--model',budget.model,'--timeout','360','--turns',String(budget.turns),
         '--tokens','6500','--write','官网/'+file],root,390,JSON.stringify(request))
-      const id=lines.match(/"id":\s*"([a-f0-9]+)"/)?.[1]
+      const id=reuse||lines.match(/"id":\s*"([a-f0-9]+)"/)?.[1]
       if(!id)throw Error('worker unavailable')
       job.id=id
       const result=JSON.parse(exec(q,['result',id],root,15))
@@ -88,15 +94,15 @@ if(develop)for(const kind of queue){
              job.live.usage.total_tokens>80000)throw Error('business budget or quality')
           job.tokenDelta=job.live.usage.total_tokens-report.reference.usage.total_tokens
         }
-        gate(job.tree,base,'官网/'+file)
-        job.state='candidate'
       }finally{unlinkSync(deps)}
+      gate(job.tree,base,'官网/'+file)
+      job.state='candidate'
     }catch(e){
       job.state='escalate'
       job.reason=e.status!=null?'command failed '+e.status:String(e.message).slice(0,160)
     }
     save();console.log(kind,job.id,job.state,job.reason||'')
-    if(job.state==='candidate'||job.reason==='protected surface'||job.reason==='deadline')break
+    if(previous||job.state==='candidate'||job.reason==='protected surface'||job.reason==='deadline')break
   }
 }
 report.elapsedMs=Date.now()-start

@@ -297,7 +297,7 @@ export function createSession({
   }
 
   async function execute(name,args,signal,execCtx){
-    const guard=()=>{signal.throwIfAborted();assertCurrent()}
+    const guard=()=>{signal.throwIfAborted();assertCurrent(name)}
     guard()
     checkArgs(name,args)
     const {id,offset=0,assetId}=args

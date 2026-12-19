@@ -79,10 +79,11 @@ function formatArgsPreview(name, args) {
 function summarizeResult(name, result) {
   if (result?.denied) return result.error || '用户已拒绝';
   if (result?.error) return String(result.error);
-  if (name === 'validate_document') return (Array.isArray(result) ? result.length : 0) + ' 项待核对';
+  const listOf = r => Array.isArray(r) ? r : Array.isArray(r?.items) ? r.items : [];
+  if (name === 'validate_document') return listOf(result).length + ' 项待核对';
   if (name === 'read_exam_pages') return (result?.pages?.length || 0) + ' 页';
   if (name === 'import_pdf' || name === 'import_material_to_draft') return (result?.pages || 0) + ' 张图片';
-  if (name === 'get_document_diff') return (Array.isArray(result) ? result.length : 0) + ' 处改动';
+  if (name === 'get_document_diff') return listOf(result).length + ' 处改动';
   if (name === 'list_assets') return (result?.total || 0) + ' 项素材';
   if (name === 'list_materials') return (result?.total || 0) + ' 份资料';
   if (name === 'search_materials') return (result?.hits?.length || 0) + ' 条命中';
@@ -549,12 +550,32 @@ export function createAgent(api) {
     currentThread.items.push(userItem, turn);
     paint();
 
-    const assertCurrent = () => {
+    // 生命周期冲突策略：换稿/换模型/取消/设置弹窗 → 硬冲突，始终中止；
+    // 仅人工编辑导致版本变化 → 只放行安全读取（结果标注为旧快照）与 ask_user 交回答案，写入/提交/输出仍锁死
+    const isSafeRead = name => READ_ONLY_TOOLS.has(name) || name === 'ask_user';
+    const versionDrifted = () => version !== api.version;
+    const assertNoHardConflict = () => {
       signal.throwIfAborted();
-      if (draftId !== api.id || version !== api.version || prov !== providerSnap() || $('dialog').open) {
+      if (draftId !== api.id || prov !== providerSnap() || $('dialog').open) {
         throw Error('草稿、编辑状态或模型已变更，本轮未应用。请重新发送。');
       }
     };
+    const assertCurrent = name => {
+      assertNoHardConflict();
+      if (versionDrifted() && !isSafeRead(name)) {
+        throw Error('文档已在编辑器中被修改，本轮未应用。请核对最新内容后继续。');
+      }
+    };
+    const markStale = out => {
+      if (!versionDrifted() || !out || typeof out !== 'object') return out;
+      const note = {
+        snapshotVersion: version,
+        currentVersion: api.version,
+        notice: '文档已在编辑器中被修改，此结果来自本轮开始时的旧快照，仅供参考；本轮不可写入、提交或输出。'
+      };
+      return Array.isArray(out) ? { staleSnapshot: note, items: out } : { ...out, staleSnapshot: note };
+    };
+    let staleNotified = false;
 
     const findStep = callId => turn.steps.find(s => s.callId === callId);
 
@@ -581,7 +602,7 @@ export function createAgent(api) {
         const step = findStep(callId) || [...turn.steps].reverse().find(s => s.name === name && s.status === 'running');
         if (step) {
           step.status = result?.denied ? 'denied' : result?.error ? 'error' : 'ok';
-          step.summary = summarizeResult(name, result);
+          step.summary = summarizeResult(name, result) + (result?.staleSnapshot ? `（旧快照 v${result.staleSnapshot.snapshotVersion}）` : '');
           step.durationMs = durationMs || 0;
         }
       }
@@ -814,7 +835,9 @@ export function createAgent(api) {
         maxSteps: 28,
         timeoutMs: 360000,
         beforeToolCall: async ({ toolCall, pauseTimeout, resumeTimeout }) => {
-          assertCurrent();
+          assertNoHardConflict();
+          const drifted = versionDrifted();
+          if (drifted && !isSafeRead(toolCall.name)) return { block: true, reason: '文档已被人工修改，本轮基于旧快照，已拒绝该操作' };
           if (!MUTATING_TOOLS.has(toolCall.name)) return undefined;
           const args = toolCall.arguments || {};
           let edits;
@@ -829,7 +852,10 @@ export function createAgent(api) {
           currentExecCtx = { pauseTimeout, resumeTimeout };
           try {
             const auth = await permissionGateway.authorize(edits, task.doc);
-            assertCurrent();
+            assertNoHardConflict();
+            if (versionDrifted()) {
+              return { block: true, reason: '文档已被人工修改，本轮基于旧快照，已拒绝写入' };
+            }
             if (!auth.approved) {
               if (auth.reason) gatewayDenied.push(auth.reason);
               return { block: true, reason: auth.reason, terminate: !!auth.abort };
@@ -841,7 +867,7 @@ export function createAgent(api) {
         },
         ...(useServerProxy ? {} : {
           request: (payload, s) => {
-            assertCurrent();
+            assertNoHardConflict();
             status = '模型思考中…';
             refresh();
             return completionRequest(payload, s, sessionConfig);
@@ -852,7 +878,7 @@ export function createAgent(api) {
           try {
             const out = await task.execute(name, args, s, ctx);
             if (name === 'load_skill') recording.event('skill',{id:args.id,version:hashDoc({meta:out})});
-            assertCurrent();
+            assertCurrent(name);
             turn.diff = task.diff();
             turn.citations = task.citations;
             contextState.updateDocSnapshot({
@@ -860,20 +886,27 @@ export function createAgent(api) {
               blockCount: task.doc?.blocks?.length || 0,
               changeCount: turn.diff.length
             });
+            const result = markStale(out);
+            if (result !== out && !staleNotified) {
+              staleNotified = true;
+              recording.event('stale.snapshot', result.staleSnapshot);
+            }
             refresh();
-            return out;
+            return result;
           } finally {
             currentExecCtx = null;
           }
         }
       });
 
-      assertCurrent();
+      assertNoHardConflict();
+      let remoteDrift = false;
       if (rev) {
         const remote = await request('/api/draft/' + draftId, 'GET', undefined, signal);
-        if (remote.rev !== rev) throw Error('其他窗口已保存此稿，本轮未应用。请先重新打开草稿。');
+        remoteDrift = remote.rev !== rev;
       }
-      assertCurrent();
+      assertNoHardConflict();
+      const stale = versionDrifted() || remoteDrift;
 
       const finalDiff = task.diff();
       turn.diff = finalDiff;
@@ -881,6 +914,8 @@ export function createAgent(api) {
       const hasDocChanges = task.doc !== base && JSON.stringify(task.doc) !== JSON.stringify(base);
 
       if (hasDocChanges) {
+        if (remoteDrift) throw Error('其他窗口已保存此稿，本轮未应用。请先重新打开草稿。');
+        assertCurrent();
         if (currentThread.permissionMode === 'review') {
           const baseHash = hashDoc(base);
           turn.changeState = 'pending';
@@ -916,7 +951,7 @@ export function createAgent(api) {
           });
           if (task.imported) file = null;
         }
-      } else if (task.output) {
+      } else if (!stale && task.output) {
         turnSnapshots.set(turnId, {
           base,
           staged: task.doc,
@@ -927,6 +962,7 @@ export function createAgent(api) {
       }
 
       if (result.text && !turn.text) turn.text = result.text;
+      if (stale) turn.text += '\n\n文档版本已变化，本轮依据旧快照，未写入。';
       currentThread.history = [
         ...(currentThread.provider === prov ? currentThread.history : []),
         { role: 'user', content: prompt.slice(0, 4000) },
@@ -938,9 +974,12 @@ export function createAgent(api) {
       turn.checkpoint = contextState.toCheckpoint({ stage: 'completed' });
       turn.status = 'completed';
       turn.finishedAt = Date.now();
-      status = turn.changeState === 'pending' ? '待审阅修改' : applied ? '已应用' : '已完成';
+      status = turn.changeState === 'pending' ? '待审阅修改'
+        : applied ? '已应用'
+        : stale ? `已完成（基于旧快照 v${version}，文档已变化，未写入）`
+        : '已完成';
 
-      if (task.output?.kind === 'render_preview') api.showPreview(task.output.preview);
+      if (!stale && task.output?.kind === 'render_preview') api.showPreview(task.output.preview);
       if (applied) await api.save();
     } catch (e) {
       if (currentThread !== thread) return;
