@@ -171,11 +171,11 @@ export function createRunTrace(options = {}) {
           status: failed ? 'error' : 'ok',
           durationMs: Number.isFinite(d.durationMs) ? d.durationMs : 0,
           ...(d.denied ? { denied: true } : {}),
-          ...(d.error ? { error: String(d.error) } : {}),
+          ...(d.error ? { error: String(d.error?.preview || d.error) } : {}),
         });
       }
       if (/error|denied|fail/i.test(e.type) || d.error || d.denied) {
-        errors.push({ seq: e.seq, type: e.type, message: String(d.error || d.message || '') });
+        errors.push({ seq: e.seq, type: e.type, message: String(d.error?.preview || d.message?.preview || d.error || d.message || '') });
       }
     }
     return {

@@ -83,3 +83,15 @@ test('证据归并只回放合成任务，不复制来源提示词',async()=>{
   assert(!JSON.stringify(cases).includes('仅供本地查看'))
   assert.deepEqual(regressionCases([{events:events.slice(0,1)}]),[])
 })
+
+test('长回复引用经过无原型对象脱敏，仍落盘评估正文和真实产物',t=>{
+  const dir=fs.mkdtempSync(join(os.tmpdir(),'review-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  const id='turn_long'
+  const run=createRunTrace({runId:id})
+  run.event('run.start',{prompt:'请把试卷转换为纯自由图文'+'稿件'.repeat(600)})
+  run.event('run.end',{status:'completed',reply:'说明'.repeat(600)+'已转为自由图文',artifact:{exam:true}})
+  saveTrace(dir,id,{trace:run.export(),contents:run.contents()},()=>assert.fail())
+  const review=JSON.parse(fs.readFileSync(join(dir,'traces',id+'.review.json')))
+  assert(review.issues.some(i=>i.kind==='claim-mismatch'&&i.confirmed))
+})

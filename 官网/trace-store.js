@@ -16,8 +16,9 @@ export function saveTrace(data,id,input,fail){
     fs.renameSync(path+'.tmp',path)
   }
   const scrub=createRunTrace({maxDepth:20,maxString:64000,maxInline:64000,maxArray:2000})
-  store('.blobs.json',scrub.event('contents',contents).data)
+  const blobs=scrub.event('contents',contents).data
+  store('.blobs.json',blobs)
   const clean=scrub.event('trace',trace).data
   store('.json',clean)
-  if(clean.events.at(-1)?.type==='run.end')store('.review.json',critique(clean))
+  if(clean.events.at(-1)?.type==='run.end')store('.review.json',critique(clean,blobs))
 }

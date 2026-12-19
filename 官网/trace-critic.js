@@ -1,5 +1,5 @@
 // Deterministic findings. No model or developer task sees production prompts.
-export function critique(t){
+export function critique(t,contents={}){
   const issues=[]
   const events=t.events, end=events.at(-1), start=events.find(e=>e.type==='run.start')
   const by=type=>events.filter(e=>e.type===type)
@@ -7,6 +7,8 @@ export function critique(t){
   if(!start||end?.type!=='run.end'||t.droppedEvents)flag('incomplete',end,true)
   const calls=by('tool.call'),results=by('tool.result'),seen=new Set()
   const outcome=end?.type==='run.end'?end.data:{}
+  const text=value=>typeof value==='string'?value:typeof value?.$ref==='string'&&typeof contents[value.$ref]==='string'?contents[value.$ref]:value?.preview||''
+  const prompt=text(start?.data?.prompt),reply=text(outcome.reply)
   const usage=outcome.usage||by('usage').at(-1)?.data.usage||{}
   let invalid=0,recovered=0
   for(const e of calls){
@@ -22,17 +24,17 @@ export function critique(t){
     if(seen.has(key)&&/^(get_|list_|read_)/.test(name))flag('duplicate-read',e)
     if(/^(update_|insert_|delete_|batch_|move_|undo)/.test(name))seen.clear()
     else seen.add(key)
-    if(name==='ask_user'&&/直接|无需询问/.test(start?.data.prompt))flag('interruption',e)
+    if(name==='ask_user'&&/直接|无需询问/.test(prompt))flag('interruption',e)
     if(name==='validate_document'&&start?.data.exam===false&&Array.isArray(result.data.result)&&
         result.data.result.some(i=>['link-missing','number-gap'].includes(i.code)))flag('exam-rule',result)
   }
   if(calls.filter(e=>e.data.name==='get_component_schema').length>=2)flag('schema-cost',start)
   if(usage.total_tokens>4*usage.peak_context_tokens)flag('context-cost',end)
-  if(/已(保存|应用|写入)/.test(outcome.reply)&&outcome.change!=='applied')flag('claim-mismatch',end)
-  if(/规则|限制|不允许|无法/.test(outcome.reply))flag('rule-friction',end)
-  if(/纯.*(专题|自由图文)/.test(start?.data.prompt)&&outcome.artifact?.exam){
+  if(/已(保存|应用|写入)/.test(reply)&&outcome.change!=='applied')flag('claim-mismatch',end)
+  if(/规则|限制|不允许|无法/.test(reply))flag('rule-friction',end)
+  if(/纯.*(专题|自由图文)/.test(prompt)&&outcome.artifact?.exam){
     flag('template',end)
-    if(/已.*(转换|转为)/.test(outcome.reply)||/已.*(转换|转为)/.test(outcome.reply?.preview))flag('claim-mismatch',end,true)
+    if(/已.*(转换|转为)/.test(reply))flag('claim-mismatch',end,true)
   }
   if(outcome.status==='error')flag('run-error',end,true)
   return {runId:t.runId,issues,metrics:{total:usage.total_tokens??null,uncached:usage.total_tokens==null?null:usage.total_tokens-(usage.cache_read_tokens||0),
