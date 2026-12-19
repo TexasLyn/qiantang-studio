@@ -74,7 +74,11 @@ if(live){
     }
     if(queue.length)report.reference=previous?.reference||cases.find(c=>c.fixture==='article')?.replay||evaluate(root)
     save()
-  }catch{
+  }catch(e){
+    const diagnostic=String(e.stderr||'')
+    report.failure={fixture:cases.find(c=>!c.replay)?.fixture||'reference',status:e.status??null,
+      category:e.code==='ETIMEDOUT'||/TimeoutError/.test(diagnostic)?'timeout':
+        /AssertionError/.test(diagnostic)?'contract':/ENOENT/.test(diagnostic)?'missing-file':'execution'}
     report.stop='evaluation-failed';save();process.exit(1)
   }
 }
