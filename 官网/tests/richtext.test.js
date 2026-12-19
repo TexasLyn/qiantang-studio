@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import {
-  parseRichRuns, serializeRichRuns, richToMarkup, markupToRich,
+  parseRichRuns, serializeRichRuns, richToMarkup, markupToRich, markupToHtml,
   richToPlain, hasRichStyle, patchRichHtml, validateRichRuns, chemToRuns
 } from '../admin/richtext.js';
 
@@ -65,6 +65,37 @@ test('化学式 \\ce{} 与方程式解析：上下标、电荷、可逆号、结
   // 常规算术与区间不误判
   assert.equal(markupToRich('pH = 3~5，2 * 3 = 6，1 < 2'), 'pH = 3~5，2 * 3 = 6，1 &lt; 2');
   assert.ok(chemToRuns('Ca(OH)2').some(r => r.text === '2' && r.sub));
+});
+
+test('$...$ 内嵌套 \\ce{...}：不泄露原始命令与比较符，保留上下标、可逆号与样式', () => {
+  const ammonia = markupToHtml('$\\ce{N2 + 3H2 <=> 2NH3}$');
+  assert.ok(!ammonia.includes('\\ce{'));
+  assert.ok(!ammonia.includes('&lt;=&gt;'));
+  assert.match(ammonia, /^N<sub>2<\/sub> \+ 3H<sub>2<\/sub> ⇌ 2NH<sub>3<\/sub>$/);
+
+  const thermo = markupToHtml('$\\ce{2NO2(g) <=> N2O4(g)}\\ \\Delta H < 0$');
+  assert.ok(!thermo.includes('\\ce{'));
+  assert.ok(!thermo.includes('\\'));
+  assert.ok(!thermo.includes('&lt;=&gt;'));
+  assert.match(thermo, /2NO<sub>2<\/sub>\(g\) ⇌ N<sub>2<\/sub>O<sub>4<\/sub>\(g\)/);
+  assert.match(thermo, /Δ H &lt; 0/);
+
+  const multi = markupToHtml('$\\ce{N2 + 3H2 <=> 2NH3}$ 与 $\\ce{2NO2(g) <=> N2O4(g)}\\ \\Delta H < 0$');
+  assert.ok(!multi.includes('\\ce{'));
+  assert.ok(!multi.includes('\\'));
+  assert.match(multi, /N<sub>2<\/sub> \+ 3H<sub>2<\/sub> ⇌ 2NH<sub>3<\/sub> 与 2NO<sub>2<\/sub>\(g\) ⇌ N<sub>2<\/sub>O<sub>4<\/sub>\(g\)/);
+
+  const nested = markupToHtml('$\\ce{Fe^{2+}} + \\ce{SO4^{2-}}$');
+  assert.ok(!nested.includes('\\ce{'));
+  assert.match(nested, /Fe<sup>2\+<\/sup>/);
+  assert.match(nested, /SO<sub>4<\/sub><sup>2-<\/sup>/);
+
+  const styled = markupToRich('[color=#006456]$\\ce{Fe^{2+}}$[/color]');
+  assert.match(styled, /<span style="color:#006456">Fe<sup>2\+<\/sup><\/span>/);
+
+  // 原有独立 \ce{} 与普通 $...$ 数学解析保持兼容
+  assert.match(markupToHtml('$\\Delta H < 0$'), /Δ H &lt; 0/);
+  assert.match(markupToHtml('\\ce{Fe^{2+}}'), /Fe<sup>2\+<\/sup>/);
 });
 
 test('局部范围编辑 patchRichHtml 与 edit_text_range：修改局部文字或样式，完整保留其余格式', () => {

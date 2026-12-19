@@ -17,7 +17,7 @@ const MATH_SYMBOLS = [
   ['\\lambda', 'λ'], ['\\mu', 'μ'], ['\\pi', 'π'], ['\\sigma', 'σ'], ['\\omega', 'ω'], ['\\Omega', 'Ω'],
   ['\\cdot', '·'], ['\\times', '×'], ['\\div', '÷'], ['\\pm', '±'], ['\\mp', '∓'],
   ['\\leq', '≤'], ['\\geq', '≥'], ['\\approx', '≈'], ['\\neq', '≠'], ['\\infty', '∞'],
-  ['\\quad', '  '], ['\\,', ' '], ['\\;', ' '], ['\\%', '%'], ['\\&', '&']
+  ['\\quad', '  '], ['\\\\', ' '], ['\\ ', ' '], ['\\,', ' '], ['\\;', ' '], ['\\%', '%'], ['\\&', '&']
 ];
 
 export function escapeHtml(s) {
@@ -365,9 +365,39 @@ export function chemToRuns(ceSrc, baseStyle = {}) {
   return normalizeRuns(runs);
 }
 
-/* 行内 $...$ 数学公式解析 → Run[] */
+/* 行内 $...$ 数学公式解析 → Run[]，支持嵌套 \ce{...} 与普通数学符号混排 */
 export function mathToRuns(mathSrc, baseStyle = {}) {
   const base = cleanStyle(baseStyle);
+  const raw = String(mathSrc == null ? '' : mathSrc);
+  const runs = [];
+  let i = 0;
+  let segStart = 0;
+  const flushMath = end => {
+    if (end > segStart) runs.push(...mathSegmentToRuns(raw.slice(segStart, end), base));
+  };
+  while (i < raw.length) {
+    if (raw.startsWith('\\ce{', i)) {
+      let depth = 1, j = i + 4;
+      while (j < raw.length && depth > 0) {
+        if (raw[j] === '{') depth++;
+        else if (raw[j] === '}') depth--;
+        j++;
+      }
+      if (depth === 0) {
+        flushMath(i);
+        runs.push(...chemToRuns(raw.slice(i + 4, j - 1), base));
+        i = j;
+        segStart = j;
+        continue;
+      }
+    }
+    i++;
+  }
+  flushMath(raw.length);
+  return normalizeRuns(runs);
+}
+
+function mathSegmentToRuns(mathSrc, base) {
   let src = String(mathSrc == null ? '' : mathSrc);
   src = src.replace(/\\text\{([^}]*)\}/g, '$1');
   src = src.replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)');
@@ -547,6 +577,10 @@ export function markupToRuns(markup, baseStyle = {}) {
 
 export function markupToRich(markup) {
   return serializeRichRuns(markupToRuns(markup));
+}
+
+export function markupToHtml(markup) {
+  return markupToRich(markup);
 }
 
 /* 将安全内联 HTML 反向转换为无损的模型友好标记（按连续外层样式分组，减少重复包裹） */
