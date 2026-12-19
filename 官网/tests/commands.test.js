@@ -377,3 +377,56 @@ test('长前言在结尾的修改仍能在侧栏 Diff 对比',()=>{
   assert.match(diff.before,/旧结尾/)
   assert.match(diff.after,/新结尾/)
 })
+
+test('edit_text_range：省略 field 时按块类型推断默认字段，仍拒绝非法字段',()=>{
+  const p=mkP('旧内容');
+  const callout=mk('callout'); callout.body='提示正文';
+  const intro=mk('preface'); intro.body='前言正文';
+  const list=mk('list'); list.items=['第一项','第二项'];
+  const gallery=mk('gallery');
+  const doc=mkDoc([p,callout,intro,list,gallery]);
+  const snap=structuredClone(doc);
+
+  const rp=run(doc,'edit_text_range',{id:p.id,find:'旧内容',replace:'新内容'});
+  assert.equal(rp.result.field,'text');
+  assert.match(rp.doc.blocks[0].text,/新内容/);
+
+  const rc=run(doc,'edit_text_range',{id:callout.id,find:'提示正文',replace:'提示更新'});
+  assert.equal(rc.result.field,'body');
+  assert.match(rc.doc.blocks[1].body,/提示更新/);
+
+  const ri=run(doc,'edit_text_range',{id:intro.id,find:'前言正文',replace:'前言更新'});
+  assert.equal(ri.result.field,'body');
+  assert.match(ri.doc.blocks[2].body,/前言更新/);
+
+  const rl=run(doc,'edit_text_range',{id:list.id,itemIndex:1,find:'第二项',replace:'改后项'});
+  assert.equal(rl.result.field,'items');
+  assert.equal(rl.result.itemIndex,1);
+  assert.match(rl.doc.blocks[3].items[1],/改后项/);
+
+  assert.throws(()=>run(doc,'edit_text_range',{id:p.id,field:'bogus',find:'旧内容',replace:'x'}),/不支持富文本编辑|field 无效/);
+  assert.throws(()=>run(doc,'edit_text_range',{id:gallery.id,find:'旧内容',replace:'x'}),/field 无效/);
+  assert.deepEqual(doc,snap);
+});
+
+test('edit_text_range：find 未命中返回纯文本前 80 字预览与自描述提示，原稿不变',()=>{
+  const long='长文本'.repeat(30)+'目标';
+  const p=mkP(long);
+  const doc=mkDoc([p]);
+  const snap=structuredClone(doc);
+  let err;
+  try{
+    run(doc,'edit_text_range',{id:p.id,find:'不存在的片段',replace:'x'});
+  }catch(e){err=e;}
+  assert.ok(err instanceof Error);
+  assert.match(err.message,/未找到/);
+  assert.match(err.message,/预览/);
+  assert.match(err.message,/find 按纯文本匹配，不含富文本标记；整段改写可用 update_block/);
+  const m=/预览：“([^”]*)”/.exec(err.message);
+  assert.ok(m);
+  assert.ok(m[1].length<=81);
+  assert.ok(m[1].includes('长文本'));
+  assert.ok(m[1].includes('长文本'.repeat(26)));
+  assert.equal(m[1].endsWith('…'),true);
+  assert.deepEqual(doc,snap);
+});

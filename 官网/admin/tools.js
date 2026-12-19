@@ -69,7 +69,7 @@ const specs={
   get_component_schema:['查询参数约束、场景、默认值、示例',{type:str},['type']],
   insert_block:['在零基 index 插入组件，缺省插到页脚前；普通文本示例：{"type":"p","props":{"text":"正文"}}，图片用 insert_image。',{type:str,props,index},['type']],
   update_block:['按 id 更新指定 props；局部修改含样式段落优先用 edit_text_range。',{id:str,props},['id','props']],
-  edit_text_range:['局部替换或调整富文本字段的匹配片段（find）或纯文本范围（start/end），保留其余格式。',{id:str,field:str,itemIndex:index,find:str,occurrence:{oneOf:[{type:'integer',minimum:1},{type:'string',enum:['all']}]},start:index,end:index,replace:str,style:richStyleObj,preserveStyle:bool},['id','field']],
+  edit_text_range:['局部替换或调整富文本字段的匹配片段（find）或纯文本范围（start/end），保留其余格式。省略 field 时按组件类型推断默认字段（p/h1/h2/h3/quote→text，callout/preface→body，list→items，list 需同时传 itemIndex）。',{id:str,field:str,itemIndex:index,find:str,occurrence:{oneOf:[{type:'integer',minimum:1},{type:'string',enum:['all']}]},start:index,end:index,replace:str,style:richStyleObj,preserveStyle:bool},['id']],
   set_rich_runs:['直接写入结构化富文本片段数组 runs（用于精确控制加粗、颜色、上下标与换行）。',{id:str,field:str,itemIndex:index,runs:{type:'array',items:richRunItem,maxItems:2000}},['id','field','runs']],
   update_meta:['只改标题、作者或摘要',{title:str,author:str,digest:str}],
   delete_block:['删除普通组件，协作模式下需确认。模板组件可设置 hidden。',{id:str},['id']],
@@ -263,6 +263,48 @@ function checkBrand(d){
   return issues.map(({code,message,target,severity,page})=>({
     code,target,severity,page,message:code==='code-conflict'?'下载提取码不一致，请在发布检查中核对':message
   }))
+}
+
+// 每轮变更类工具成功后附加的轻量确定性校验摘要，减少模型重复回读与整稿校验。
+const QUICK_CHECK_TOOLS=new Set(['update_block','insert_block','batch_edit','edit_text_range','update_meta'])
+const QUICK_SCAN_FIELDS=['text','body','title','intro','note','tip','cta','copyright']
+function scanVisibleRichWarnings(doc){
+  const warnings=[]
+  const blocks=Array.isArray(doc?.blocks)?doc.blocks:[]
+  for(let i=0;i<blocks.length;i++){
+    const b=blocks[i]
+    if(!b||typeof b!=='object'||b.hidden)continue
+    const texts=[]
+    for(const k of QUICK_SCAN_FIELDS)if(typeof b[k]==='string')texts.push(b[k])
+    if(Array.isArray(b.items))for(const it of b.items){
+      if(typeof it==='string')texts.push(it)
+      else if(it&&typeof it==='object'&&typeof it.text==='string')texts.push(it.text)
+    }
+    if(Array.isArray(b.rows))for(const r of b.rows)if(Array.isArray(r))for(const c of r)if(typeof c==='string')texts.push(c)
+    let hasCe=false,hasOddDollar=false
+    for(const raw of texts){
+      const plain=String(raw).replace(/<[^>]*>/g,' ')
+      if(/\\ce\{/.test(plain))hasCe=true
+      if(((plain.match(/\$/g)||[]).length)%2===1)hasOddDollar=true
+    }
+    if(hasCe)warnings.push(`第 ${i+1} 个组件含未编译的 \\ce{ 公式，请检查化学式标记`)
+    if(hasOddDollar)warnings.push(`第 ${i+1} 个组件 $ 公式符号数量为奇数，可能未闭合`)
+  }
+  return warnings
+}
+function quickCheckDraft(doc){
+  const scan=scanVisibleRichWarnings(doc)
+  const extra=[]
+  if(scan.length<3){
+    for(const issue of inspectDraft(doc)){
+      if(scan.length+extra.length>=3)break
+      if(!issue||!issue.message||issue.severity==='info')continue
+      if(scan.includes(issue.message)||extra.includes(issue.message))continue
+      extra.push(issue.message)
+    }
+  }
+  const warnings=[...scan,...extra].slice(0,3)
+  return warnings.length?{ok:false,warnings}:{ok:true}
 }
 
 // 每一轮只编辑独立副本。运行时无法从工具参数指定文件路径、网络目标或编辑权限。
@@ -607,7 +649,9 @@ export function createSession({
         const grouped=bothChanged&&regroupTopics(result.doc)
         if(grouped)for(const key of ['choice','written'])topic(key).text=grouped[key]
         stage(result.doc)
-        return {ok:true,result:result.result,...(grouped?{regrouped:sections()}:{})}
+        const payload={ok:true,result:result.result,...(grouped?{regrouped:sections()}:{})}
+        if(QUICK_CHECK_TOOLS.has(name))payload.quickCheck=quickCheckDraft(doc)
+        return payload
       }
     }
   }

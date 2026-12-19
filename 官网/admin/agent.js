@@ -42,6 +42,30 @@ const CORE_SYSTEM_PROMPT = `你是钱塘化韵 Studio 的专业高中化学编�
 const modelOf = api => currentModel(api.state);
 const providerSnap = () => [config.provider, config.url, config.model, config.selectedModel].join('|');
 
+/* 确定性清洗最终回复中对当前文档真实块 ID 的括号引用、id= 与“块/组件 + ID”泄露 */
+export function sanitizeAssistantReply(text, doc) {
+  if (typeof text !== 'string' || !text) return text;
+  const ids = new Set();
+  const addId = v => { if (typeof v === 'string' && v.length >= 2) ids.add(v); };
+  for (const b of Array.isArray(doc?.blocks) ? doc.blocks : []) {
+    if (!b || typeof b !== 'object') continue;
+    addId(b.id);
+    if (Array.isArray(b.items)) for (const it of b.items) if (it && typeof it === 'object') addId(it.id);
+  }
+  if (!ids.size) return text;
+  const alt = [...ids].sort((a, b) => b.length - a.length)
+    .map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const tail = '(?![A-Za-z0-9_])';
+  let out = text;
+  out = out.replace(
+    new RegExp(`[（(【\\[]\\s*(?:(?:块|组件|模块|段落|节点|[bB]lock)\\s*)?(?:(?:id|ID)\\s*[:：=]?\\s*)?(?:${alt})${tail}\\s*[）)】\\]]`, 'g'),
+    ''
+  );
+  out = out.replace(new RegExp(`(?<![A-Za-z0-9_])id\\s*[:：=]\\s*(?:${alt})${tail}`, 'gi'), '');
+  out = out.replace(new RegExp(`(?:块|组件|模块|段落)\\s*[:：#]?\\s*(?:${alt})${tail}`, 'g'), '');
+  return out.replace(/[ \t]+([，。；：、！？])/g, '$1');
+}
+
 function formatArgsPreview(name, args) {
   if (!args || typeof args !== 'object') return '';
   try {
@@ -961,12 +985,14 @@ export function createAgent(api) {
         });
       }
 
+      const replyDoc = stale ? base : task.doc;
       if (result.text && !turn.text) turn.text = result.text;
+      turn.text = sanitizeAssistantReply(turn.text, replyDoc);
       if (stale) turn.text += '\n\n文档版本已变化，本轮依据旧快照，未写入。';
       currentThread.history = [
         ...(currentThread.provider === prov ? currentThread.history : []),
         { role: 'user', content: prompt.slice(0, 4000) },
-        { role: 'assistant', content: (result.text || '操作已完成').slice(0, 3000) }
+        { role: 'assistant', content: sanitizeAssistantReply(result.text || '操作已完成', replyDoc).slice(0, 3000) }
       ].slice(-16);
       currentThread.provider = prov;
       turn.usage = result.usage;

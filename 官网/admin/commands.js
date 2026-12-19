@@ -8,6 +8,7 @@ const META_KEYS=['title','author','digest'];
 const CONTENT_KEYS=new Set(['text','body','title','intro']);
 const RICH_KEYS=new Set(['text','body','title','intro','note','tip','cta','copyright']);
 const DOWNLOAD_ITEM_CONFIG=new Set(['id','qrMode','show','hidden']);
+const DEFAULT_RICH_FIELDS={p:'text',h1:'text',h2:'text',h3:'text',quote:'text',callout:'body',preface:'body',list:'items'};
 
 function isPlainObject(v){
   if(v===null||typeof v!=='object'||Array.isArray(v))return false;
@@ -298,11 +299,12 @@ function insertImage(working,args){
   return {id:block.id};
 }
 
-function resolveRichTarget(working,args,label){
+function resolveRichTarget(working,args,label,allowDefaultField=false){
   const i=findBlockIndex(working.blocks,args.id,label);
   const b=working.blocks[i];
   if(b.type==='code')throw new Error('代码块不支持富文本样式编辑');
-  const field=args.field;
+  let field=args.field;
+  if((field===undefined||field===null)&&allowDefaultField&&hasOwn(DEFAULT_RICH_FIELDS,b.type))field=DEFAULT_RICH_FIELDS[b.type];
   if(typeof field!=='string'||!field)throw new Error('field 无效');
   if(b.type==='list'&&field==='items'){
     if(!Array.isArray(b.items))throw new Error('列表项无效');
@@ -327,9 +329,23 @@ function resolveRichTarget(working,args,label){
 }
 
 function editTextRange(working,args){
-  checkKeys(args,['id','field','itemIndex','find','occurrence','start','end','replace','style','preserveStyle'],['id','field'],'edit_text_range');
-  const target=resolveRichTarget(working,args,'edit_text_range');
-  const patched=patchRichHtml(target.get(),args);
+  checkKeys(args,['id','field','itemIndex','find','occurrence','start','end','replace','style','preserveStyle'],['id'],'edit_text_range');
+  const target=resolveRichTarget(working,args,'edit_text_range',true);
+  const miss=msg=>{
+    const plain=richToPlain(target.get()).replace(/\s+/g,' ').trim();
+    const preview=plain?(plain.length>80?plain.slice(0,80)+'…':plain):'（空）';
+    const head=/未找到/.test(msg)?msg:`未找到匹配片段：${msg}`;
+    return new Error(`${head}。当前字段纯文本前 80 字预览：“${preview}”。提示：find 按纯文本匹配，不含富文本标记；整段改写可用 update_block`);
+  };
+  let patched;
+  try{
+    patched=patchRichHtml(target.get(),args);
+  }catch(err){
+    const msg=err&&err.message?String(err.message):String(err||'');
+    if(typeof args.find==='string'&&/(未找到|未匹配|找不到|无匹配|不存在|未在.*找到)/.test(msg))throw miss(msg);
+    throw err;
+  }
+  if(typeof args.find==='string'&&patched&&patched.matchedCount===0)throw miss('未找到匹配片段');
   target.set(patched.html);
   return {
     id:target.block.id,
