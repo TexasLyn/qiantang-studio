@@ -504,30 +504,27 @@ async function seedUiDraft(page, task, seedDoc) {
   const uniqueCandidates = []
   for (const id of candidates) if (!uniqueCandidates.includes(id)) uniqueCandidates.push(id)
 
-  let draftId = null
+  const stateRes = await pageApiCall(page, 'GET', '/api/state').catch(() => null)
+  const stateDrafts = Array.isArray(stateRes?.data?.drafts) ? stateRes.data.drafts : []
+  let draftId = stateDrafts[0]?.id || null
+  let currentRev = Number.isInteger(stateDrafts[0]?.rev) ? stateDrafts[0].rev : 1
   let currentDoc = null
-  for (const id of uniqueCandidates) {
-    const got = await pageApiCall(page, 'GET', '/api/draft/' + encodeURIComponent(id)).catch(() => null)
+  if (draftId) {
+    const got = await pageApiCall(page, 'GET', '/api/draft/' + encodeURIComponent(draftId)).catch(() => null)
     if (got && got.ok) {
-      const doc = findDocInResponse(got.data)
-      if (doc) {
-        draftId = id
-        currentDoc = doc
-        break
-      }
+      currentDoc = findDocInResponse(got.data)
+      if (Number.isInteger(got.data?.rev)) currentRev = got.data.rev
     }
   }
   if (!draftId) {
-    const created = await pageApiCall(page, 'POST', '/api/draft', { doc: seedDoc }).catch(() => null)
-    if (created && created.ok) {
-      const ids = []
-      collectIdCandidates(created.data, ids)
-      for (const id of ids) {
-        const got = await pageApiCall(page, 'GET', '/api/draft/' + encodeURIComponent(id)).catch(() => null)
-        const doc = got && got.ok ? findDocInResponse(got.data) : null
+    for (const id of uniqueCandidates) {
+      const got = await pageApiCall(page, 'GET', '/api/draft/' + encodeURIComponent(id)).catch(() => null)
+      if (got && got.ok) {
+        const doc = findDocInResponse(got.data)
         if (doc) {
           draftId = id
           currentDoc = doc
+          if (Number.isInteger(got.data?.rev)) currentRev = got.data.rev
           break
         }
       }
@@ -541,11 +538,8 @@ async function seedUiDraft(page, task, seedDoc) {
   }
 
   const attempts = [
-    ['PUT', '/api/draft/' + encodeURIComponent(draftId), { doc: seedDoc }],
-    ['PUT', '/api/draft/' + encodeURIComponent(draftId), seedDoc],
-    ['PATCH', '/api/draft/' + encodeURIComponent(draftId), { doc: seedDoc }],
-    ['POST', '/api/draft/' + encodeURIComponent(draftId), { doc: seedDoc }],
-    ['POST', '/api/draft', { id: draftId, doc: seedDoc }]
+    ['PUT', '/api/draft/' + encodeURIComponent(draftId), { rev: currentRev, doc: seedDoc }],
+    ['PUT', '/api/draft/' + encodeURIComponent(draftId), { doc: seedDoc }]
   ]
   let updated = false
   let lastError = ''
@@ -748,10 +742,10 @@ function extractUsage(usage) {
     num(usage.prompt) ?? num(usage.input_tokens)
   let output = num(usage.output) ?? num(usage.outputTokens) ?? num(usage.completionTokens) ??
     num(usage.completion) ?? num(usage.output_tokens)
-  let total = num(usage.total) ?? num(usage.totalTokens)
+  let total = num(usage.total_tokens) ?? num(usage.total) ?? num(usage.totalTokens)
   if (total === undefined && (input !== undefined || output !== undefined)) total = (input || 0) + (output || 0)
   if (total === undefined) total = 0
-  const cached = num(usage.cached) ?? num(usage.cachedTokens) ?? num(usage.cached_tokens) ??
+  const cached = num(usage.cache_read_tokens) ?? num(usage.cached) ?? num(usage.cachedTokens) ?? num(usage.cached_tokens) ??
     num(usage.cacheRead) ?? num(usage.cache_read) ?? num(usage.cache_read_input_tokens) ??
     num(usage.prompt_cache_hit_tokens) ?? num(usage.prompt_tokens_details && usage.prompt_tokens_details.cached_tokens) ??
     num(usage.input_tokens_details && usage.input_tokens_details.cached_tokens) ??
@@ -772,7 +766,7 @@ function extractPeakContext({ usage, trace, turn, fallback }) {
       for (const item of obj) visit(item, depth + 1)
       return
     }
-    for (const key of ['peakContext', 'peakContextTokens', 'maxContextTokens', 'contextTokens', 'promptTokens', 'inputTokens', 'prompt', 'input', 'prompt_tokens', 'input_tokens']) {
+    for (const key of ['peak_context_tokens', 'peakContext', 'peakContextTokens', 'maxContextTokens', 'contextTokens', 'promptTokens', 'inputTokens', 'prompt', 'input', 'prompt_tokens', 'input_tokens']) {
       const v = num(obj[key])
       if (v !== undefined && v > max) max = v
     }
