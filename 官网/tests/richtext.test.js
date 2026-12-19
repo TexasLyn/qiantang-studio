@@ -96,6 +96,18 @@ test('$...$ 内嵌套 \\ce{...}：不泄露原始命令与比较符，保留上�
   // 原有独立 \ce{} 与普通 $...$ 数学解析保持兼容
   assert.match(markupToHtml('$\\Delta H < 0$'), /Δ H &lt; 0/);
   assert.match(markupToHtml('\\ce{Fe^{2+}}'), /Fe<sup>2\+<\/sup>/);
+
+  // 第三阶段回归：双重转义 \\ce{}、箭号条件 ->[Cu][\Delta]、嵌套 \frac{\ce{...}}{\ce{...}}
+  const doubleEsc = markupToHtml('方程式为 \\\\ce{2CH3CH2OH + O2 ->[Cu][\\\\Delta] 2CH3CHO + 2H2O}。');
+  assert.doesNotMatch(doubleEsc, /\\ce\{|\\Delta/);
+  assert.match(doubleEsc, /2CH<sub>3<\/sub>CH<sub>2<\/sub>OH/);
+  assert.match(doubleEsc, /→\(Cu, Δ\)/);
+
+  const nestedFrac = markupToHtml('$K = \\frac{\\ce{c(NH3)^2}}{\\ce{c(N2) c(H2)^3}}$');
+  assert.doesNotMatch(nestedFrac, /\\frac|\\ce\{/);
+  assert.match(nestedFrac, /NH<sub>3<\/sub>/);
+  assert.match(nestedFrac, /N<sub>2<\/sub>/);
+  assert.match(nestedFrac, /H<sub>2<\/sub>/);
 });
 
 test('局部范围编辑 patchRichHtml 与 edit_text_range：修改局部文字或样式，完整保留其余格式', () => {

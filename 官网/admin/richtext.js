@@ -275,7 +275,14 @@ export function hasRichStyle(html) {
 export function chemToRuns(ceSrc, baseStyle = {}) {
   const base = cleanStyle(baseStyle);
   let src = String(ceSrc == null ? '' : ceSrc);
-  src = src.replace(/<=>|⇄/g, '⇌').replace(/->/g, '→').replace(/<-/g, '←');
+  src = src
+    .replace(/\\\\(Delta|uparrow|downarrow|cdot|rightleftharpoons|leftrightarrow|rightarrow|leftarrow|to)\b/g, '\\$1')
+    .replace(/\\Delta\b/g, 'Δ').replace(/\\uparrow\b/g, '↑').replace(/\\downarrow\b/g, '↓').replace(/\\cdot\b/g, '·')
+    .replace(/<=>\[([^\]]*)\]\[([^\]]*)\]/g, (_, a, b) => `⇌(${[a, b].filter(Boolean).join(', ')})`)
+    .replace(/<=>\[([^\]]*)\]/g, (_, a) => a ? `⇌(${a})` : '⇌')
+    .replace(/->\[([^\]]*)\]\[([^\]]*)\]/g, (_, a, b) => `→(${[a, b].filter(Boolean).join(', ')})`)
+    .replace(/->\[([^\]]*)\]/g, (_, a) => a ? `→(${a})` : '→')
+    .replace(/<=>|⇄/g, '⇌').replace(/->/g, '→').replace(/<-/g, '←');
   const runs = [];
   const push = (text, extra) => {
     if (!text) return;
@@ -365,10 +372,41 @@ export function chemToRuns(ceSrc, baseStyle = {}) {
   return normalizeRuns(runs);
 }
 
-/* 行内 $...$ 数学公式解析 → Run[]，支持嵌套 \ce{...} 与普通数学符号混排 */
+function expandBalancedFrac(input) {
+  let src = input;
+  let safety = 0;
+  const readGroup = (s, start) => {
+    if (s[start] !== '{') return null;
+    let depth = 1, j = start + 1;
+    while (j < s.length && depth > 0) {
+      if (s[j] === '{') depth++;
+      else if (s[j] === '}') depth--;
+      j++;
+    }
+    return depth === 0 ? { inner: s.slice(start + 1, j - 1), end: j } : null;
+  };
+  while (src.includes('\\frac{') && safety++ < 40) {
+    const at = src.indexOf('\\frac{');
+    const num = readGroup(src, at + 5);
+    if (!num) break;
+    let next = num.end;
+    while (next < src.length && /\s/.test(src[next])) next++;
+    const den = readGroup(src, next);
+    if (!den) break;
+    src = src.slice(0, at) + '(' + num.inner + ')/(' + den.inner + ')' + src.slice(den.end);
+  }
+  return src;
+}
+
+/* 行内 $...$ 数学公式解析 → Run[]，支持嵌套 \ce{...}、\frac{}{} 与普通数学符号混排 */
 export function mathToRuns(mathSrc, baseStyle = {}) {
   const base = cleanStyle(baseStyle);
-  const raw = String(mathSrc == null ? '' : mathSrc);
+  const raw = expandBalancedFrac(
+    String(mathSrc == null ? '' : mathSrc)
+      .replace(/\\\\ce\{/g, '\\ce{')
+      .replace(/\\\\frac\{/g, '\\frac{')
+      .replace(/\\\\(Delta|uparrow|downarrow|cdot|rightleftharpoons|leftrightarrow|rightarrow|leftarrow|to)\b/g, '\\$1')
+  );
   const runs = [];
   let i = 0;
   let segStart = 0;
@@ -452,7 +490,9 @@ function mathSegmentToRuns(mathSrc, base) {
 
 /* 将安全标记（Markdown 行内 + \ce{} + $...$ + [color=#hex] + [u] + _{} + ^{}）解析为 Run[] */
 export function markupToRuns(markup, baseStyle = {}) {
-  const src = String(markup == null ? '' : markup);
+  const src = String(markup == null ? '' : markup)
+    .replace(/\\\\ce\{/g, '\\ce{')
+    .replace(/\\\\frac\{/g, '\\frac{');
   if (!src) return [];
   const base = cleanStyle(baseStyle);
   const runs = [];
