@@ -11,6 +11,7 @@ export function wizard(api, {modal, on, closeDialog, busy, settings, review}, pr
         ? {ok: true, text: `当前模型 · Magpie（${model}）`}
         : {ok: false, text: 'AI 未配置：请打开 AI 设置填写 Magpie 模型'};
     }
+    if(provider==='newapi'&&api.state.newapi)return {ok:true,text:'当前模型 · New API（'+api.state.newapi+'）'}
     if (provider === 'direct') {
       return config.url && config.model
         ? {ok: true, text: `当前模型 · 直连（${config.model}）`}

@@ -23,71 +23,224 @@ function newDownloadItem() {
 const BLOCK_DEFS = {
   header: {
     label: '品牌页眉', group: '品牌',
-    create: () => ({ showLogo: true, column: '', issue: '', seal: false, tide: true })
+    create: () => ({ showLogo: true, column: '', issue: '', seal: false, tide: true }),
+    agent: {
+      description: '品牌页眉：展示钱塘化韵 Logo、栏目/期号与原创印章，并可选潮纹装饰。',
+      scenes: ['文章开头展示品牌信息', '需要标注栏目与期号'],
+      avoid: ['正文中间插入', '一篇文章重复添加多个页眉'],
+      position: 'first',
+      example: { column: '化学教学 · 滴定专题', issue: '第 12 期', seal: true, tide: true },
+      brand: true,
+      brandRules: '固定首位，保留标志和栏目层级，印章和潮纹只使用品牌素材'
+    }
   },
   preface: {
     label: '前言', group: '品牌',
-    create: () => ({ label: '前言', title: '写在前面', body: '' })
+    create: () => ({ label: '前言', title: '写在前面', body: '' }),
+    agent: {
+      description: '前言模块：在正文前用带标签的标题和正文引出文章主题。',
+      scenes: ['文章开头交代背景与写作目的'],
+      avoid: ['放置大段正文', '重复填写与一级标题相同的内容'],
+      position: 'body',
+      example: { label: '前言', title: '写在前面', body: '终点判断是氧化还原滴定最容易出错的一步。' },
+      brand: false,
+      brandRules: '置于导语区，沿用浅青底色与左侧引线，避免重复标题'
+    }
   },
   h1: {
     label: '一级标题', group: '正文',
-    create: () => ({ text: '', numbered: true })
+    create: () => ({ text: '', numbered: true }),
+    agent: {
+      description: '一级标题：自动编号并附带分隔线的章节标题。',
+      scenes: ['划分文章主要章节'],
+      avoid: ['正文段落内使用', '跳级使用标题层级'],
+      position: 'body',
+      example: { text: '如何判断滴定终点', numbered: true },
+      brand: false,
+      brandRules: '每节仅一个一级标题，编号交由渲染器生成'
+    }
   },
   h2: {
     label: '二级标题', group: '正文',
-    create: () => ({ text: '' })
+    create: () => ({ text: '' }),
+    agent: {
+      description: '二级标题：用左侧色条标识的小节标题。',
+      scenes: ['划分章节下的小节'],
+      avoid: ['替代一级标题'],
+      position: 'body',
+      example: { text: '突跃范围怎么算' },
+      brand: false,
+      brandRules: '只在节内使用，沿用品牌色，避免连续空标题'
+    }
   },
   p: {
     label: '普通段落', group: '正文',
-    create: () => ({ text: '', align: 'left' })
+    create: () => ({ text: '', align: 'left' }),
+    agent: {
+      description: '普通段落：支持基本内联格式的正文段落，可设置对齐方式。',
+      scenes: ['承载正文说明与论述'],
+      avoid: ['在段落中放置块级布局', '使用外部 HTML 标签或样式对象'],
+      position: 'body',
+      example: { text: '当 0 < pH < 7 时，25 ℃ 水溶液呈酸性。', align: 'left' },
+      brand: false,
+      brandRules: '使用内置正文字号与行距，化学式使用 Unicode 上下标'
+    }
   },
   list: {
     label: '列表', group: '正文',
-    create: () => ({ ordered: false, items: [''] })
+    create: () => ({ ordered: false, items: [''] }),
+    agent: {
+      description: '列表：有序或无序的多条要点，每项为文本。',
+      scenes: ['罗列步骤、要点与注意事项'],
+      avoid: ['用列表承载整篇文章', '在列表中粘贴 HTML 块'],
+      position: 'body',
+      example: { ordered: true, items: ['先写滴定反应式', '再计算突跃范围', '最后选择指示剂'] },
+      brand: false,
+      brandRules: '同级条目使用相同编号方式，禁止手工插入编号样式'
+    }
   },
   callout: {
     label: '重点提示框', group: '正文',
-    create: () => ({ tone: 'key', tag: '重点', title: '', body: '' })
+    create: () => ({ tone: 'key', tag: '重点', title: '', body: '' }),
+    agent: {
+      description: '重点提示框：以色调标签和标题突出关键结论或注意事项。',
+      scenes: ['强调重点结论', '提示易错点与注意事项'],
+      avoid: ['连续堆叠多个提示框', '写入与上下文无关的长篇内容'],
+      position: 'body',
+      example: { tone: 'key', tag: '重点', title: '用条件电势，不用标准电势', body: '判断前先核对介质和反应条件。' },
+      brand: false,
+      brandRules: '仅使用内置重点、提示、注意与易错色阶'
+    }
   },
   card: {
     label: '知识卡片', group: '正文',
-    create: () => ({ tag: '知识卡片', title: '', body: '', note: '' })
+    create: () => ({ tag: '知识卡片', title: '', body: '', note: '' }),
+    agent: {
+      description: '知识卡片：带标签、标题、正文与补充说明的独立知识点容器。',
+      scenes: ['梳理概念、方法与知识要点'],
+      avoid: ['替代普通段落铺陈全文'],
+      position: 'body',
+      example: { tag: '知识卡片', title: '条件电势的影响因素', body: '介质酸度、配合物与沉淀都会改变条件电势。', note: '判断终点前先确认反应介质。' },
+      brand: false,
+      brandRules: '沿用卡片标签和段落留白，每张只讲一个概念'
+    }
   },
   quote: {
     label: '引用块', group: '正文',
-    create: () => ({ body: '', source: '' })
+    create: () => ({ body: '', source: '' }),
+    agent: {
+      description: '引用块：左侧竖线样式的引文，可附来源说明。',
+      scenes: ['摘录结论或权威表述'],
+      avoid: ['书写大段正文'],
+      position: 'body',
+      example: { body: '终点判断取决于变色电势是否落在突跃范围内。', source: '本节小结' },
+      brand: false,
+      brandRules: '保留引线和出处，勿使用引文冒充标题'
+    }
   },
   divider: {
     label: '分割线', group: '正文',
-    create: () => ({ style: 'line' })
+    create: () => ({ style: 'line' }),
+    agent: {
+      description: '分割线：用于分隔章节或内容的线条，可选单线、短线或双线。',
+      scenes: ['章节之间的视觉分隔'],
+      avoid: ['连续插入多条分割线'],
+      position: 'body',
+      example: { style: 'short' },
+      brand: false,
+      brandRules: '仅使用线条、短线或双线，不堆叠分割线'
+    }
   },
   image: {
     label: '图片', group: '正文',
-    create: () => ({ src: '', name: '', natW: 0, natH: 0, w: 100, align: 'center', caption: '', border: false, radius: false })
+    create: () => ({ src: '', name: '', natW: 0, natH: 0, w: 100, align: 'center', caption: '', border: false, radius: false }),
+    agent: {
+      description: '图片模块：展示单张图片并设置宽度、对齐、边框与图注。',
+      scenes: ['插入插图、曲线图或资料图片'],
+      avoid: ['在属性中直接传入图片地址或原数据，请使用图片上传工具'],
+      position: 'body',
+      example: { name: '图1-滴定曲线.png', natW: 1080, natH: 700, w: 100, align: 'center', caption: '图 1　电位滴定曲线', border: true, radius: false },
+      brand: false,
+      brandRules: '按原比例显示可引用的素材，宽度为 20 至 100%，不裁切题目'
+    }
   },
   caption: {
     label: '图片说明', group: '正文',
-    create: () => ({ prefix: '图 1', text: '' })
+    create: () => ({ prefix: '图 1', text: '' }),
+    agent: {
+      description: '图片说明：为相邻图片提供带前缀的居中说明文字。',
+      scenes: ['补充图片编号与说明'],
+      avoid: ['输入 HTML 标签'],
+      position: 'body',
+      example: { prefix: '图 1', text: '电位滴定曲线示意' },
+      brand: false,
+      brandRules: '整页试卷优先单列、满宽，勿裁切或用文件名自动重排手动页序'
+    }
   },
   gallery: {
     label: '图片组', group: '正文',
-    create: () => ({ items: [], cols: 1, w: 100, align: 'center', gap: 8, caption: '', numbering: false, sortByName: true })
+    create: () => ({ items: [], cols: 1, w: 100, align: 'center', gap: 8, caption: '', numbering: false, sortByName: true }),
+    agent: {
+      description: '图片组：按单列或双列排布多张图片，支持间距、编号与按文件名排序。',
+      scenes: ['展示试卷页面或组图'],
+      avoid: ['在属性中直接管理 items，请使用图片组专用工具'],
+      position: 'body',
+      example: { cols: 2, w: 100, align: 'center', gap: 10, caption: '配套练习原卷', numbering: true, sortByName: true },
+      brand: false,
+      brandRules: '紧随图片，使用现有小字号图注和图序'
+    }
   },
   code: {
     label: '公式 / 代码块', group: '正文',
-    create: () => ({ text: '', lang: '' })
+    create: () => ({ text: '', lang: '' }),
+    agent: {
+      description: '公式 / 代码块：以等宽字体原样展示公式、代码或纯文本。',
+      scenes: ['展示计算式、代码与命令行'],
+      avoid: ['写入需要 HTML 渲染的富文本'],
+      position: 'body',
+      example: { text: 'E = E° + (0.059 / n) · lg([Ox] / [Red])', lang: '公式' },
+      brand: false,
+      brandRules: '使用内置等宽样式，不能执行脚本'
+    }
   },
   table: {
     label: '表格', group: '正文',
-    create: () => ({ head: true, rows: [['表头', '表头'], ['内容', '内容']], aligns: [] })
+    create: () => ({ head: true, rows: [['表头', '表头'], ['内容', '内容']], aligns: [] }),
+    agent: {
+      description: '表格：支持表头、矩形数据行与按列对齐的文本表格。',
+      scenes: ['对比多组数据或选项'],
+      avoid: ['出现空行或每行列数不一致', '在单元格中写入 HTML 标签'],
+      position: 'body',
+      example: { head: true, rows: [['指示剂', '变色电势 E/V'], ['二苯胺磺酸钠', '0.85']], aligns: ['left', 'center'] },
+      brand: false,
+      brandRules: '保持各行列数一致，优先少列，移动端预览核对换行'
+    }
   },
   downloads: {
     label: '资料下载', group: '品牌',
-    create: () => ({ title: '资料下载', intro: '', tip: '微信内无法直接打开外部链接，请复制链接到浏览器，或扫码下载。', items: [newDownloadItem()] })
+    create: () => ({ title: '资料下载', intro: '', tip: '微信内无法直接打开外部链接，请复制链接到浏览器，或扫码下载。', items: [newDownloadItem()] }),
+    agent: {
+      description: '资料下载：展示下载标题、说明与页脚提示，下载条目由专用工具维护。',
+      scenes: ['文章末尾提供配套资料下载'],
+      avoid: ['在属性中直接管理 items，请使用资料下载专用工具'],
+      position: 'body',
+      example: { title: '资料下载', intro: '本期配套资料如下。', tip: '请复制链接到浏览器，或扫码下载。' },
+      brand: false,
+      brandRules: '真实链接与二维码由资料下载入口生成，不在正文伪造'
+    }
   },
   conclusion: {
     label: '结语', group: '品牌',
-    create: () => ({ label: '结语', title: '写在最后', body: '' })
+    create: () => ({ label: '结语', title: '写在最后', body: '' }),
+    agent: {
+      description: '结语模块：在文末用带标签的标题与正文收束全文。',
+      scenes: ['文章结尾总结与致谢'],
+      avoid: ['放置新的章节标题', '重复前言内容'],
+      position: 'body',
+      example: { label: '结语', title: '写在最后', body: '把突跃范围算出来，指示剂自然就选对了。' },
+      brand: false,
+      brandRules: '收束正文，保持标签简洁，置于页脚前'
+    }
   },
   footer: {
     label: '品牌页脚', group: '品牌',
@@ -101,7 +254,25 @@ const BLOCK_DEFS = {
       showQr: true,
       qrSrc: '',
       qrName: ''
-    })
+    }),
+    agent: {
+      description: '品牌页脚：展示品牌 Logo、简介、引导关注、二维码与版权信息。',
+      scenes: ['文章末尾展示品牌与关注入口'],
+      avoid: ['正文中间插入', '在属性中直接传入二维码地址，请使用页脚专用设置'],
+      position: 'last',
+      example: {
+        intro: '钱塘化韵是一个高中化学教学与备考资料项目。',
+        cta: '关注「钱塘化韵」，新资料第一时间推送',
+        copyright: '© 2026 钱塘化韵 · Mol to more.',
+        showGroups: false,
+        teacherGroup: '',
+        studentGroup: '',
+        showQr: true,
+        qrName: ''
+      },
+      brand: true,
+      brandRules: '固定末位，保留品牌署名与版权，不能伪造联系方式'
+    }
   }
 };
 
@@ -293,7 +464,7 @@ function buildSampleArticle() {
     body: '终点判断是氧化还原滴定最容易出错的一步。本文用 Ce<sup>4+</sup> 滴定 Fe<sup>2+</sup> 的经典体系，把「突跃范围」算出来，再回头看指示剂该怎么选。<br>本文为示例文章，用于展示编辑器的全部排版模块；文中的资料链接与提取码为示例数据。'
   });
 
-  add('h1', { text: '终点为什么能跳', numbered: true });
+  add('h1', { text: '如何判断滴定终点', numbered: true });
   add('p', {
     text: '终点判断这件事，核心只有一句话：<strong>指示剂的变色电势，必须落在滴定突跃范围之内</strong>。'
   });

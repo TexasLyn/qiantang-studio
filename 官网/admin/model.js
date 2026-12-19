@@ -1,7 +1,8 @@
 import qrcode from '/vendor/qr.js'
 window.QRGen=qrcode
 export const block=(type,fields={})=>Object.assign(newBlock(type),fields)
-export const roles={intro:'前言',analysis:'试题简析',choice:'一、选择题',written:'二、非选择题',answers:'答案',questions:'试题',download:'资料下载'}
+import {roles} from './registry.js'
+export {roles}
 export const role=(doc,key)=>doc.blocks.find(b=>b.role===key)
 export const pages=doc=>doc.blocks.flatMap(b=>b.type==='gallery'?b.items:[])
 export const label=b=>roles[b.role]||(['p','h1','h2'].includes(b.type)&&plainOf(b.text).slice(0,20))||BLOCK_DEFS[b.type].label

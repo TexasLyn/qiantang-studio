@@ -16,11 +16,11 @@ export function body(b,doc){
     case 'preface':case 'conclusion':return `<div class="note">${text('label','栏目','kicker')}${b.title?rich('title','小标题','h2'):''}${rich('body','写一句考试背景，或让 AI 根据试卷生成…')}</div>`
     case 'callout':case 'card':return `<div class="note">${text('tag','标签','kicker')}${rich('title','卡片标题','h2')}${rich('body','填写说明')}</div>`
     case 'quote':return `<blockquote>${rich('body','引用内容')}${text('source','来源','small')}</blockquote>`
-    case 'gallery':return `<div class="row"><b>${label(b)}</b><small>${b.items.length} 页</small><span class="space"></span>${btn('addPages','添加','plus','quiet',b.id)}</div>
+    case 'gallery':return `<div class="row"><b>${label(b)}</b><small>${b.items.length} 页</small><span class="space"></span>${btn('pictureStyle',(b.cols||1)+' 列 · '+(b.w||100)+'%','','quiet',b.id)}${btn('addPages','添加','plus','quiet',b.id)}</div>
       <div class="strip">${b.items.map((it,i)=>thumbnail(it,i)).join('')||btn('addPages','导入'+label(b)+' PDF 或图片','upload','empty',b.id)}</div>`
     case 'downloads':return b.role?btn('link',doc.link?'下载链接　'+doc.link:'添加下载链接与二维码','qr','empty'):btn('legacyLink','编辑下载信息','link')
     case 'divider':return '<hr>'
-    case 'image':return `<img class="inlinePic" src="${esc(srcOf(b))}" alt="">${text('caption','图片说明','small')}`
+    case 'image':return btn('pictureStyle','图片格式 · '+b.w+'%','','quiet',b.id)+`<img class="inlinePic" src="${esc(srcOf(b))}" alt="">${text('caption','图片说明','small')}`
     case 'list':return b.items.map((it,i)=>`<div class="row">${b.ordered?i+1+'.':'•'}${field({['items.'+i]:it},'items.'+i,'列表内容')}</div>`).join('')+btn('listAdd','新增一项','plus','quiet')
     case 'table':return '<div class="table"><table>'+b.rows.map((r,i)=>'<tr>'+r.map((c,j)=>`<td>${field({cell:c},'cell','…','',true).replace('data-field="cell"','data-field="rows.'+i+'.'+j+'"')}</td>`).join('')+'</tr>').join('')+'</table></div>'+btn('row','加行','plus','quiet')+btn('col','加列','plus','quiet')
     case 'code':return text('text','公式或代码','code')
@@ -51,11 +51,4 @@ export function workflow(doc,state){
   step(2,'AI 排版与简析',analyzed,`<p>${doc.exam?'按题号梳理选择题，分类整理非选择题。':'将正文整理为带标题、列表和引用的图文。'}</p>${btn('ai','打开 AI 助手','sparkle','tint full')}`)+
   step(3,'资料下载',doc.link,`<p>${doc.link?esc(doc.link):'粘贴蓝奏云分享文本，自动识别提取码并生成二维码。'}</p>${btn('link',doc.link?'编辑下载卡':'添加分享链接','link','full')}`)+
   step(4,'预览与分发',state.live,`<p>官网试卷库 · ${state.live?'已上架 v'+state.live:'未上架'}</p>${checkSummary(doc)}${btn('publish','发布与导出','publish','full')}`)
-}
-export function assistant(cfg,state){
-  const enabled=cfg.provider==='magpie'?state.magpie:cfg.model&&cfg.url
-  return `<h3>AI 排版助手</h3><p>${enabled?esc(cfg.provider==='magpie'?'Magpie · '+state.magpie:cfg.model):'请连接 OpenAI 兼容接口或服务器 Magpie。'}</p>${btn('settings','配置接口','settings','full')}
-  <label>排版要求<textarea id="instruction" rows="5" placeholder="例如，前言控制在 50 字以内，选择题只列核心考点。">${esc(cfg.instruction)}</textarea></label>
-  ${btn('analyze','生成试题简析','sparkle','primary full')}<p>发送标题和试题区${cfg.vision?'文字与图片':'提取的文字'}。先预览，再分段采用。</p>
-  <hr>${btn('layout','排版选中段落','text','full')}${btn('layoutAll','整理全文为新稿','file','full')}<p>发送相应文字。全文模式生成独立图文草稿，保留原稿。</p>`
 }

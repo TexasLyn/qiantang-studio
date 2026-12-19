@@ -92,10 +92,11 @@ function chooser(api,opts){
 async function importFiles(api,{files,group}){
   const b=api.doc.blocks.find(b=>b.id===group)
   const independent=files.some(f=>/\.(html?|json)$/i.test(f.name))
+  const expected=api.version
   const issues=[]
   return busy('导入素材',(progress,signal)=>ingest(api.doc,files,b?.role||'',progress,signal,issues),async next=>{
     if(independent)await api.adoptNew(next,'已恢复为独立草稿')
-    else{closeDialog();api.adoptImport(next)}
+    else{closeDialog();api.adoptImport(next,expected)}
     if(issues.length)modal('导入完成 · 已跳过 '+issues.length+' 个文件',
       '<p>其余素材已添加，可在编辑器中撤销。</p><ul>'+issues.map(it=>'<li>'+esc(it.name)+' · '+esc(it.reason)+'</li>').join('')+'</ul>'+main('close','返回编辑'))
     document.body.classList.remove('right-open','left-open')
@@ -113,10 +114,9 @@ function zoom(api,id){
   on('group',()=>{
     modal('调整分组',api.doc.blocks.filter(b=>b.type==='gallery').map(b=>btn('move',b.role==='answers'?'移到答案':'移到试题','gallery','',b.id)).join(''))
     on('move',v=>{
-      api.mutate(d=>{
-        for(const b of d.blocks)if(b.type==='gallery')b.items=b.items.filter(it=>it.id!==id)
-        d.blocks.find(b=>b.id===v).items.push(items[i])
-      },'分组已更新')
+      const group=api.doc.blocks.find(b=>b.id===v)
+      const index=group.items.filter(it=>it.id!==id).length
+      api.dispatch('move_page',{id,groupId:v,index},{message:'分组已更新'})
       closeDialog()
     })
   })
@@ -174,12 +174,12 @@ function oldDownloads(api){
       return {...item,url,name:$$('.old-name',area)[i].value,code:$$('.old-code',area)[i].value,
         qrMode:url!==item.url?'auto':item.qrMode}
     })
-    api.mutate(()=>b.items=values)
+    api.mutate(d=>{d.blocks.find(x=>x.id===b.id).items=values})
     closeDialog()
   })
 }
 function settings(api,after){
-  modal('AI 接口',`<label>算力来源<select id="provider"><option value="direct">自定义 OpenAI 兼容接口</option><option value="magpie" ${api.state.magpie?'':'disabled'}>Magpie · ${esc(api.state.magpie||'服务器未配置')}</option></select></label>
+  modal('AI 接口',`<label>算力来源<select id="provider"><option value="newapi" ${api.state.newapi?'':'disabled'}>New API · ${esc(api.state.newapi||'服务器未配置')}</option><option value="direct">自定义 OpenAI 兼容接口</option><option value="magpie" ${api.state.magpie?'':'disabled'}>Magpie · ${esc(api.state.magpie||'服务器未配置')}</option></select></label>
   <div id="direct"><label>API 地址<input id="endpoint" placeholder="https://…/v1" value="${esc(config.url)}"></label>
   <label>模型名称<input id="model" value="${esc(config.model)}"></label><label>API Key<input autocomplete="off" type="password" id="key"></label>
   <p>浏览器直连，需接口允许跨域。密钥只在当前页面使用，刷新后清除。切换地址需重填密钥。</p></div>
@@ -222,14 +222,14 @@ function review(api,result){
 async function generate(api,kind,targetId){
   if(config.provider==='direct'&&(!config.url||!config.model))return settings(api)
   const analysis=kind==='analyze', target=api.doc.blocks.find(b=>b.id===targetId)
-  if(target&&!('body' in target||'text' in target))throw Error('请先在画布选中一个文字段落')
-  const ask=analysis?('发送试题区的文字'+(config.vision?'和图片':'')+'，生成分题考点。'):target?'发送选中段落文字，生成排版建议。':'发送全文文字，整理成独立图文新稿。'
-  modal('确认 AI 处理','<p>'+ask+' 使用 '+esc(config.provider==='direct'?config.model:'Magpie · '+api.state.magpie)+'。</p>'+main('send','开始生成'))
-  on('send',()=>busy('AI 正在生成',(_,signal)=>analysis?analyze(api.doc,signal):layout(api.doc,target,signal),result=>{
+  if(!analysis&&(!target||!('body' in target||'text' in target)))throw Error('请先在画布选中一个文字段落')
+  const ask=analysis?('发送试题区的文字'+(config.vision?'和图片':'')+'，生成分题考点。'):'发送选中段落文字，生成排版建议。'
+  modal('确认 AI 处理','<p>'+ask+' 使用 '+esc(config.provider==='direct'?config.model:config.provider+' · '+api.state[config.provider])+'。</p>'+main('send','开始生成'))
+  on('send',()=>busy('AI 正在生成',(_,signal)=>analysis?analyze(api.doc,signal):layout(target,signal),result=>{
     if(analysis){
       review(api,result)
     }else{
-      modal('审阅 AI 排版','<textarea id="md" rows="15">'+esc(result)+'</textarea>'+main('apply',target?'替换所选段落':'采用为新稿'))
+      modal('审阅 AI 排版','<textarea id="md" rows="15">'+esc(result)+'</textarea>'+main('apply','替换所选段落'))
       on('apply',()=>api.applyLayout($('#md').value,targetId))
     }
   }))
@@ -309,13 +309,30 @@ function publish(api,out,hosted=''){
   })
   on('unlist',()=>{if(confirm('从官网撤回并停用本站下载链接？草稿将保留。'))return listing('DELETE')})
 }
-function preview(api,out,hosted=''){
+export function preview(api,out,hosted=''){
   modal('手机预览',actions(main('publish','发布与导出')+btn('close','返回编辑'))+`<div class="phone"><h2>${esc(api.doc.meta.title||'未填写标题')}</h2><p>${esc(api.doc.meta.author)}</p>${out.html}</div>`)
   on('publish',()=>publish(api,out,hosted))
 }
 export async function openDialog(name,api,opts={}){
   try{
     switch(name){
+      case 'pictureStyle':{
+        const b=api.doc.blocks.find(x=>x.id===opts.targetId)
+        if(!b||!['image','gallery'].includes(b.type))throw Error('请选择图片或图片组')
+        const gallery=b.type==='gallery'
+        modal('图片格式',`<label>宽度（%）<input id="picWidth" type="number" min="20" max="100" value="${Number(b.w)||100}"></label>`+
+          (gallery?`<label>每行图片数<select id="picCols"><option>1</option><option ${b.cols===2?'selected':''}>2</option></select></label>
+          <label>间隔（px）<input type="number" id="picGap" min="0" max="40" value="${Number(b.gap)||0}"></label>`:'')+
+          '<label><input type="checkbox" id="picAll"> 应用到本文全部'+(gallery?'图片组':'独立插图')+'</label>'+main('picApply','应用格式'))
+        on('picApply',()=>{
+          const props={w:Number($('#picWidth').value)}
+          if(gallery)Object.assign(props,{cols:Number($('#picCols').value),gap:Number($('#picGap').value)})
+          const targets=$('#picAll').checked?api.doc.blocks.filter(t=>t.type===b.type):[b]
+          api.dispatch('batch_edit',{edits:targets.map(t=>({name:'update_block',args:{id:t.id,props}}))},{message:'已应用图片格式'})
+          closeDialog()
+        })
+        return
+      }
       case 'checks':return checks(api)
       case 'drafts':return draftBox(api)
       case 'logout':

@@ -4,7 +4,7 @@ import {randomBytes, timingSafeEqual,createHash} from 'node:crypto'
 import fs from 'node:fs'
 import {join,extname} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {gateway} from './services.js'
+import {gateway,handleAgent,SKILL_SLUGS} from './services.js'
 
 const root=fileURLToPath(new URL('.',import.meta.url)), env=process.env
 const data=env.QTH_DATA||join(root,'.data'), port=Number(env.PORT||8260)
@@ -112,12 +112,21 @@ const server=http.createServer(async(req,res)=>{
       if(Object.hasOwn(vendors,path))return file(join(root,'node_modules',vendors[path]))
       if(/^\/pdf\/(build|cmaps|standard_fonts|wasm)\/[\w.-]+$/.test(path))return file(join(root,'node_modules/pdfjs-dist',path.slice(5)))
       if(path.startsWith('/media/')&&asset.test(path.slice(7)))return file(filePath(path.slice(7)))
+      if(path.startsWith('/api/skills/')){
+        const slug=path.slice('/api/skills/'.length)
+        if(!SKILL_SLUGS.includes(slug))fail(404,'技能不存在')
+        const file=join(root,'skills',slug,'SKILL.md')
+        if(!fs.existsSync(file))fail(404,'技能不存在')
+        return send({content:fs.readFileSync(file,'utf8')})
+      }
       if(path==='/api/state')return send({
         drafts:db.prepare('SELECT d.id,d.rev,d.updated,d.title,p.rev AS live FROM drafts d LEFT JOIN papers p ON p.id=d.id ORDER BY d.updated DESC').all(),
+        ...(env.NEW_API_URL&&env.NEW_API_MODEL?{newapi:env.NEW_API_MODEL}:{}),
         magpie:env.MAGPIE_URL&&env.MAGPIE_MODEL||'',lanzou:!!env.LANZOU_UPLOAD_URL,wechat:!!env.WECHAT_ACCESS_TOKEN
       })
     }
     if(method==='POST'){
+      if(path==='/api/agent')return await handleAgent(res,await json(req),send)
       if(path==='/api/logout'){sessions.delete(sid);res.setHeader('Set-Cookie','qth=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict');return send({ok:true})}
       if(path==='/api/media'){
         const b=await read(req,80*1024*1024)

@@ -1,0 +1,497 @@
+import {getComponentSchema, validateProps, roles as ROLES} from './registry.js';
+const TEMPLATE_ROLES=new Set(Object.keys(ROLES));
+const DANGEROUS=new Set(['__proto__','constructor','prototype']);
+const COMMANDS=new Set(['insert_block','update_block','move_block','delete_block','move_page','insert_image','update_meta','batch_edit','local_edit']);
+const META_KEYS=['title','author','digest'];
+const CONTENT_KEYS=new Set(['text','body','title','intro']);
+
+function isPlainObject(v){
+  if(v===null||typeof v!=='object'||Array.isArray(v))return false;
+  const p=Object.getPrototypeOf(v);
+  return p===Object.prototype||p===null;
+}
+function hasOwn(o,k){return Object.prototype.hasOwnProperty.call(o,k);}
+
+function assertSafe(value,allowApply=false,depth=0){
+  if(depth>60)throw new Error('参数嵌套过深');
+  if(typeof value==='function')throw new Error('参数不能包含函数');
+  if(Array.isArray(value)){
+    for(const x of value)assertSafe(x,false,depth+1);
+    return;
+  }
+  if(value===null||typeof value!=='object'){
+    if(typeof value==='symbol'||typeof value==='bigint')throw new Error('非法参数');
+    return;
+  }
+  if(!isPlainObject(value))throw new Error('参数必须是普通对象');
+  if(Object.getOwnPropertySymbols(value).length)throw new Error('非法参数键');
+  for(const k of Object.keys(value)){
+    if(DANGEROUS.has(k))throw new Error('非法参数键: '+k);
+    const d=Object.getOwnPropertyDescriptor(value,k);
+    if(!d||typeof d.get==='function'||typeof d.set==='function')throw new Error('非法参数');
+    if(allowApply&&depth===0&&k==='apply'&&typeof value[k]==='function')continue;
+    assertSafe(value[k],false,depth+1);
+  }
+}
+
+function checkKeys(obj,allowed,required,label){
+  if(!isPlainObject(obj))throw new Error(label+' 参数必须为对象');
+  const set=allowed instanceof Set?allowed:new Set(allowed);
+  for(const k of Object.keys(obj)){
+    if(DANGEROUS.has(k))throw new Error('非法参数键: '+k);
+    if(!set.has(k))throw new Error(label+' 含未知字段: '+k);
+  }
+  for(const k of required||[]){
+    if(!hasOwn(obj,k)||obj[k]===undefined)throw new Error(label+' 缺少字段: '+k);
+  }
+}
+
+function safeInt(v,label){
+  if(!Number.isSafeInteger(v))throw new Error(label+' 必须为安全整数');
+  return v;
+}
+
+function componentInfo(type){
+  if(typeof type!=='string'||!type)throw new Error('组件类型无效');
+  let info;
+  try{info=getComponentSchema(type);}catch(e){throw new Error('未知组件类型: '+type);}
+  if(!info||typeof info!=='object')throw new Error('未知组件类型: '+type);
+  const position=['first','body','last'].includes(info.position)?info.position:'body';
+  return {info,position};
+}
+function blockPosition(b){
+  try{return componentInfo(b&&b.type).position;}catch(e){return 'body';}
+}
+function regionCounts(blocks){
+  let first=0;
+  while(first<blocks.length&&blockPosition(blocks[first])==='first')first++;
+  let last=0;
+  while(last<blocks.length-first&&blockPosition(blocks[blocks.length-1-last])==='last')last++;
+  return {first,last};
+}
+
+function escText(s){
+  if(typeof esc==='function')return esc(s);
+  if(globalThis.esc)return globalThis.esc(s);
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+function richify(v){
+  if(typeof v==='string')return escText(v).replace(/\r\n|\r|\n/g,'<br>');
+  if(Array.isArray(v))return v.map(richify);
+  return v;
+}
+
+// 与原渲染器的 ctx.rich 字段保持一致。代码、表格及图片说明由渲染器作纯文本转义。
+function validateBlockProps(type,props={}){
+  const out=structuredClone(validateProps(type,props));
+  if(type!=='code'){
+    for(const k of ['text','body','title','intro','note','tip','cta','copyright']){
+      if(hasOwn(out,k))out[k]=richify(out[k]);
+    }
+    if(type==='list'&&out.items)out.items=richify(out.items);
+  }
+  return out;
+}
+
+function makeUid(){
+  if(typeof uid==='function')return uid();
+  if(typeof globalThis.uid==='function')return globalThis.uid();
+  throw new Error('uid 不可用');
+}
+function nextId(used){
+  for(let i=0;i<1000;i++){
+    const id=makeUid();
+    if(typeof id==='string'&&id&&(!used||!used.has(id)))return id;
+  }
+  throw new Error('无法生成唯一 ID');
+}
+function makeBlock(type,props,usedIds){
+  componentInfo(type);
+  const base=structuredClone(newBlock(type));
+  const clean=validateBlockProps(type,props);
+  const block={...base,...clean,type};
+  if(typeof block.id!=='string'||!block.id||(usedIds&&usedIds.has(block.id)))block.id=nextId(usedIds);
+  return block;
+}
+
+function findBlockIndex(blocks,id,label){
+  if(typeof id!=='string'||!id)throw new Error('ID 无效');
+  let found=-1;
+  for(let i=0;i<blocks.length;i++){
+    if(blocks[i]&&blocks[i].id===id){
+      if(found>=0)throw new Error('模块 ID 重复: '+id);
+      found=i;
+    }
+  }
+  if(found<0)throw new Error('未找到模块: '+id);
+  return found;
+}
+
+function insertionIndex(blocks,position,index){
+  const {first,last}=regionCounts(blocks);
+  const bodyEnd=blocks.length-last;
+  if(index===undefined){
+    if(position==='first')return 0;
+    if(position==='last')return blocks.length;
+    return bodyEnd;
+  }
+  const idx=safeInt(index,'index');
+  if(position==='first'){
+    if(idx<0||idx>first)throw new Error('索引超出页首区域');
+  }else if(position==='last'){
+    if(idx<blocks.length-last||idx>blocks.length)throw new Error('索引超出页尾区域');
+  }else if(idx<first||idx>bodyEnd){
+    throw new Error('索引超出正文区域');
+  }
+  return idx;
+}
+
+function insertBlock(working,args){
+  checkKeys(args,['type','props','index'],['type'],'insert_block');
+  const {position}=componentInfo(args.type);
+  const blocks=working.blocks;
+  if(args.type==='image')throw new Error('请使用 insert_image 引用素材');
+  if(position!=='body'&&blocks.some(b=>blockPosition(b)===position))throw new Error('已有首尾品牌组件，请按 ID 修改');
+  const idx=insertionIndex(blocks,position,args.index);
+  const used=new Set(blocks.map(b=>b.id));
+  const block=makeBlock(args.type,args.props,used);
+  blocks.splice(idx,0,block);
+  return {id:block.id};
+}
+
+function updateBlock(working,args){
+  checkKeys(args,['id','props'],['id','props'],'update_block');
+  const i=findBlockIndex(working.blocks,args.id,'update_block');
+  const b=working.blocks[i];
+  const clean=validateBlockProps(b.type,args.props);
+  Object.assign(b,clean);
+  return {id:b.id};
+}
+
+function moveBlock(working,args){
+  checkKeys(args,['id','index'],['id','index'],'move_block');
+  const blocks=working.blocks;
+  const i=findBlockIndex(blocks,args.id,'move_block');
+  const b=blocks[i];
+  const position=blockPosition(b);
+  if(position==='first'||position==='last')throw new Error('首尾模块不可移动');
+  const target=safeInt(args.index,'index');
+  const {first,last}=regionCounts(blocks);
+  const lo=first,hi=blocks.length-last-1;
+  if(target<lo||target>hi)throw new Error('目标位置超出正文区域');
+  blocks.splice(i,1);
+  blocks.splice(target,0,b);
+  return {id:b.id};
+}
+
+function deleteBlock(working,args){
+  checkKeys(args,['id'],['id'],'delete_block');
+  const blocks=working.blocks;
+  const i=findBlockIndex(blocks,args.id,'delete_block');
+  const b=blocks[i];
+  const position=blockPosition(b);
+  if(position==='first'||position==='last')throw new Error('首尾模板模块不可删除');
+  if(typeof b.role==='string'&&TEMPLATE_ROLES.has(b.role))throw new Error('模板 role 模块不可删除');
+  blocks.splice(i,1);
+  return {id:b.id};
+}
+
+function movePage(working,args){
+  checkKeys(args,['id','groupId','index'],['id','groupId','index'],'move_page');
+  const blocks=working.blocks;
+  const idx=safeInt(args.index,'index');
+  let src=null,from=-1;
+  for(const b of blocks){
+    if(b&&b.type==='gallery'&&Array.isArray(b.items)){
+      for(let j=0;j<b.items.length;j++){
+        const it=b.items[j];
+        if(it&&it.id===args.id){
+          if(src)throw new Error('页面 ID 重复: '+args.id);
+          src=b;from=j;
+        }
+      }
+    }
+  }
+  if(!src)throw new Error('未找到页面: '+args.id);
+  const di=findBlockIndex(blocks,args.groupId,'move_page');
+  const dest=blocks[di];
+  if(dest.type!=='gallery'||!Array.isArray(dest.items))throw new Error('目标不是图集');
+  const same=src===dest;
+  const maxLen=same?src.items.length-1:dest.items.length;
+  if(idx<0||idx>maxLen)throw new Error('索引超出图集范围');
+  const [item]=src.items.splice(from,1);
+  dest.items.splice(idx,0,item);
+  return {id:item.id};
+}
+
+function isExternalRef(s){
+  return /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(s)||s.includes('://')||s.includes('\\');
+}
+
+function insertImage(working,args){
+  checkKeys(args,['assetId','index','groupId','props'],['assetId'],'insert_image');
+  const assetId=args.assetId;
+  if(typeof assetId!=='string'||!assetId.trim())throw new Error('assetId 无效');
+  if(isExternalRef(assetId))throw new Error('不允许外链资源');
+  if(args.props!==undefined&&!isPlainObject(args.props))throw new Error('props 必须为对象');
+  if(args.props&&hasOwn(args.props,'src'))throw new Error('不允许传入 src');
+  const blocks=working.blocks;
+  let asset=null;
+  const consider=(obj)=>{
+    if(!obj||typeof obj!=='object')return;
+    const key=typeof obj.key==='string'?obj.key:'';
+    const src=typeof obj.src==='string'?obj.src:'';
+    if(obj.id===assetId||(key&&key===assetId)){
+      if(asset){
+        if(asset.key!==key||asset.src!==src)throw new Error('资源 ID 不唯一: '+assetId);
+        return;
+      }
+      asset={key,src,original:obj};
+    }
+  };
+  for(const b of blocks){
+    if(!b)continue;
+    if(b.type==='image')consider(b);
+    if(b.type==='gallery'&&Array.isArray(b.items))for(const it of b.items)consider(it);
+  }
+  if(!asset)throw new Error('未找到引用资源: '+assetId);
+  let key='';
+  let src='';
+  if(asset.key){
+    if(isExternalRef(asset.key))throw new Error('不允许外链资源');
+    key=asset.key;
+  }else if(asset.src){
+    if(isExternalRef(asset.src))throw new Error('不允许外链资源');
+    src=asset.src;
+  }else throw new Error('资源缺少有效引用');
+  const applied=(target)=>{
+    for(const k of ['name','natW','natH','page','pdf','text','hash']){
+      if(hasOwn(asset.original,k)&&!hasOwn(args.props||{},k))target[k]=asset.original[k];
+    }
+    if(key){target.key=key;delete target.src;}
+    else {target.src=src;delete target.key;}
+    return target;
+  };
+  if(args.groupId!==undefined){
+    const di=findBlockIndex(blocks,args.groupId,'insert_image');
+    const g=blocks[di];
+    if(g.type!=='gallery'||!Array.isArray(g.items))throw new Error('目标不是图集');
+    const idx=args.index===undefined?g.items.length:safeInt(args.index,'index');
+    if(idx<0||idx>g.items.length)throw new Error('索引超出图集范围');
+    const used=new Set(blocks.map(b=>b.id));
+    for(const b of blocks)if(b&&b.type==='gallery'&&Array.isArray(b.items))for(const it of b.items)if(it&&it.id)used.add(it.id);
+    const clean=args.props===undefined?{}:validateBlockProps('image',args.props);
+    const item=applied({...clean,id:nextId(used)});
+    g.items.splice(idx,0,item);
+    return {id:item.id};
+  }
+  const {position}=componentInfo('image');
+  const idx=insertionIndex(blocks,position,args.index);
+  const used=new Set(blocks.map(b=>b.id));
+  const block=applied(makeBlock('image',args.props,used));
+  blocks.splice(idx,0,block);
+  return {id:block.id};
+}
+
+function updateMeta(working,args){
+  checkKeys(args,META_KEYS,[],'update_meta');
+  const keys=Object.keys(args);
+  if(!keys.length)throw new Error('update_meta 至少需要一个字段');
+  for(const k of keys){
+    const v=args[k];
+    if(typeof v!=='string'||v.length>4000)throw new Error(k+' 必须为不超过 4000 字的字符串');
+    if(/<\/?[a-z!/][^>]*>/i.test(v))throw new Error('meta 不允许 HTML');
+  }
+  if(!isPlainObject(working.meta))working.meta={};
+  for(const k of keys)working.meta[k]=args[k];
+  return {fields:keys.slice()};
+}
+
+function validateDoc(doc){
+  if(!isPlainObject(doc))throw new Error('文档结构无效');
+  if(!isPlainObject(doc.meta))throw new Error('文档 meta 无效');
+  if(!Array.isArray(doc.blocks))throw new Error('文档 blocks 无效');
+  if(!Array.isArray(doc.pdfs))throw new Error('文档 pdfs 无效');
+  if(doc.link!==undefined&&typeof doc.link!=='string')throw new Error('文档 link 无效');
+  if(doc.code!==undefined&&typeof doc.code!=='string')throw new Error('文档 code 无效');
+  if(doc.exam!==undefined&&typeof doc.exam!=='boolean')throw new Error('文档 exam 无效');
+  if(doc.settings!==undefined&&!isPlainObject(doc.settings))throw new Error('文档 settings 无效');
+  const ids=new Set();
+  for(const b of doc.blocks){
+    if(!isPlainObject(b))throw new Error('模块结构无效');
+    if(typeof b.id!=='string'||!b.id)throw new Error('模块 ID 无效');
+    if(ids.has(b.id))throw new Error('模块 ID 重复: '+b.id);
+    ids.add(b.id);
+    if(!Object.hasOwn(BLOCK_DEFS,b.type))throw new Error('未知组件类型');
+  }
+  assertSafe(doc,false);
+  return doc;
+}
+
+function localEdit(working,args,source){
+  if(source!=='manual')throw new Error('local_edit 仅限 manual 来源');
+  checkKeys(args,['apply'],['apply'],'local_edit');
+  if(typeof args.apply!=='function')throw new Error('apply 必须为函数');
+  const returned=args.apply(working);
+  const out=returned===undefined?working:returned;
+  validateDoc(out);
+  let cloned;
+  try{cloned=out===working?working:structuredClone(out);}catch(e){throw new Error('文档结构无效');}
+  return {doc:cloned,result:{}};
+}
+
+function runCommand(working,name,args,source){
+  if(!isPlainObject(args))throw new Error('参数必须为对象');
+  assertSafe(args,name==='local_edit');
+  switch(name){
+    case 'insert_block':return {doc:working,result:insertBlock(working,args)};
+    case 'update_block':return {doc:working,result:updateBlock(working,args)};
+    case 'move_block':return {doc:working,result:moveBlock(working,args)};
+    case 'delete_block':return {doc:working,result:deleteBlock(working,args)};
+    case 'move_page':return {doc:working,result:movePage(working,args)};
+    case 'insert_image':return {doc:working,result:insertImage(working,args)};
+    case 'update_meta':return {doc:working,result:updateMeta(working,args)};
+    case 'batch_edit':{
+      checkKeys(args,['edits'],['edits'],'batch_edit');
+      if(!Array.isArray(args.edits))throw new Error('edits 必须为数组');
+      if(args.edits.length<1)throw new Error('edits 不能为空');
+      if(args.edits.length>80)throw new Error('批量编辑最多 80 条');
+      const results=[];
+      for(const edit of args.edits){
+        if(!isPlainObject(edit))throw new Error('批量编辑项必须为对象');
+        checkKeys(edit,['name','args'],['name','args'],'batch_edit edit');
+        const n=edit.name;
+        if(typeof n!=='string'||!COMMANDS.has(n))throw new Error('未知命令: '+String(n));
+        if(n==='batch_edit')throw new Error('禁止嵌套 batch_edit');
+        if(n==='local_edit')throw new Error('batch 中禁止 local_edit');
+        if(!isPlainObject(edit.args))throw new Error('批量编辑 args 必须为对象');
+        const out=runCommand(working,n,edit.args,source);
+        results.push(out.result);
+      }
+      return {doc:working,result:{results}};
+    }
+    case 'local_edit':return localEdit(working,args,source);
+    default:throw new Error('未知命令: '+String(name));
+  }
+}
+
+export function transact(doc,name,args,{version,expectedVersion,canWrite,source='agent'}={}){
+  if(version<0||!Number.isSafeInteger(version)||!Number.isSafeInteger(expectedVersion)||version!==expectedVersion){
+    throw new Error('版本不一致');
+  }
+  let allowed=false;
+  try{
+    allowed=typeof canWrite==='function'?canWrite(name,args,source)===true:canWrite===true;
+  }catch(e){allowed=false;}
+  if(!allowed)throw new Error('没有写入权限');
+  if(source!=='agent'&&source!=='manual')throw new Error('非法来源');
+  if(typeof name!=='string'||!COMMANDS.has(name))throw new Error('未知命令: '+String(name));
+  if(name==='local_edit'&&source!=='manual')throw new Error('local_edit 仅限 manual 来源');
+  if(!doc||typeof doc!=='object'||Array.isArray(doc)||!Array.isArray(doc.blocks))throw new Error('文档无效');
+  if(args!==undefined&&!isPlainObject(args))throw new Error('参数必须为对象');
+  const working=structuredClone(doc);
+  const out=runCommand(working,name,args===undefined?{}:args,source);
+  return {doc:out.doc,result:out.result};
+}
+
+function stripBase64(s){
+  return String(s)
+    .replace(/data:[^;,\s"']*;base64,[A-Za-z0-9+/=\s]+/gi,'[base64]')
+    .replace(/[A-Za-z0-9+/]{80,}={0,2}/g,'[base64]');
+}
+function compact(v,max=60){
+  let s;
+  if(typeof v==='string')s=v;
+  else {
+    try{s=JSON.stringify(v);}catch(e){s=String(v);}
+  }
+  s=stripBase64(s==null?'':s).replace(/\s+/g,' ').trim();
+  return s.length>max?s.slice(0,max-1)+'…':s;
+}
+function plainText(v){
+  return stripBase64(String(v==null?'':v))
+    .replace(/<br\s*\/?>/gi,' ')
+    .replace(/<[^>]*>/g,'')
+    .replace(/&nbsp;/g,' ')
+    .replace(/\s+/g,' ')
+    .trim();
+}
+function fmtField(k,v){
+  if(v===undefined||v===null||v==='')return '';
+  if(CONTENT_KEYS.has(k))return plainText(v);
+  return stripBase64(typeof v==='object'?JSON.stringify(v):String(v));
+}
+function snapBlock(b){
+  const parts=b.hidden?['已隐藏']:[];
+  if(b.type==='gallery'){
+    const pages=b.items.map(it=>it.page??it.id);
+    parts.push(pages.length+' 张',b.cols+' 列','宽 '+b.w+'%','间距 '+b.gap,pages.join('、'));
+  }
+  // 仅展示组件可编辑字段。附件键、下载口令和 PDF 识别文字不能随 Diff 发给模型。
+  const fields=getComponentSchema(b.type).schema.properties;
+  for(const k of Object.keys(fields)){
+    if(k==='hidden'||(b.type==='gallery'&&['cols','w','gap'].includes(k)))continue;
+    const f=fmtField(k,b[k]);
+    if(f!=='')parts.push(CONTENT_KEYS.has(k)?f:k+'='+f);
+  }
+  return parts.join(' · ')||labelOf(b);
+}
+function labelOf(b){
+  if(b&&b.role&&ROLES[b.role])return ROLES[b.role];
+  if(b&&['p','h1','h2'].includes(b.type)){
+    const t=compact(plainText(b.text),20);
+    if(t)return t;
+  }
+  return (b&&(getComponentSchema(b.type).label))||'模块';
+}
+export function diffDocuments(before,after){
+  const out=[];
+  const bDoc=before&&typeof before==='object'?before:{};
+  const aDoc=after&&typeof after==='object'?after:{};
+  const bm=isPlainObject(bDoc.meta)?bDoc.meta:{};
+  const am=isPlainObject(aDoc.meta)?aDoc.meta:{};
+  const metaLabels={title:'标题',author:'作者',digest:'摘要'};
+  for(const k of META_KEYS){
+    if(bm[k]!==am[k]){
+      out.push({id:`meta:${k}`,label:metaLabels[k]||k,before:fmtField(k,bm[k]),after:fmtField(k,am[k])});
+    }
+  }
+  const bList=Array.isArray(bDoc.blocks)?bDoc.blocks:[];
+  const aList=Array.isArray(aDoc.blocks)?aDoc.blocks:[];
+  const bMap=new Map(),aMap=new Map();
+  for(const b of bList){
+    if(b&&typeof b.id==='string'&&!bMap.has(b.id))bMap.set(b.id,b);
+  }
+  for(const b of aList){
+    if(b&&typeof b.id==='string'&&!aMap.has(b.id))aMap.set(b.id,b);
+  }
+  for(const b of aList){
+    if(!b||typeof b.id!=='string')continue;
+    if(!bMap.has(b.id))out.push({id:b.id,label:labelOf(b),before:'',after:snapBlock(b)});
+  }
+  for(const b of bList){
+    if(!b||typeof b.id!=='string')continue;
+    if(!aMap.has(b.id))out.push({id:b.id,label:labelOf(b),before:snapBlock(b),after:''});
+  }
+  const commonBefore=bList.filter(b=>b&&typeof b.id==='string'&&aMap.has(b.id)).map(b=>b.id);
+  const commonAfter=aList.filter(b=>b&&typeof b.id==='string'&&bMap.has(b.id)).map(b=>b.id);
+  const posBefore=new Map(commonBefore.map((id,i)=>[id,i]));
+  const posAfter=new Map(commonAfter.map((id,i)=>[id,i]));
+  for(const b of aList){
+    if(!b||typeof b.id!=='string'||!bMap.has(b.id))continue;
+    const old=bMap.get(b.id);
+    const changed=JSON.stringify(old)!==JSON.stringify(b);
+    const pb=posBefore.get(b.id),pa=posAfter.get(b.id);
+    const moved=pb!==pa;
+    if(!changed&&!moved)continue;
+    const label=labelOf(b);
+    if(changed&&moved){
+      out.push({id:b.id,label,before:`第${pb+1}位 ${snapBlock(old)}`,after:`第${pa+1}位 ${snapBlock(b)}`});
+    }else if(moved){
+      out.push({id:b.id,label,before:`第${pb+1}位`,after:`第${pa+1}位`});
+    }else{
+      out.push({id:b.id,label,before:snapBlock(old),after:snapBlock(b)});
+    }
+  }
+  return out;
+}
