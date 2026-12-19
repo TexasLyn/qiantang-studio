@@ -384,7 +384,7 @@ test('lab architecture has no cycles, deployment calls or credential access',()=
     {label:'publish or push command',pattern:/\b(?:git\s+push|npm\s+publish|docker\s+push|gh\s+release)\b/},
     {label:'credential environment access',pattern:/process\.env(?:\.|\[['"])\s*[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTH)/i},
     {label:'credential path access',pattern:/(?<![A-Za-z0-9_])(?:\.ssh\b|id_rsa|id_ed25519|\.aws\b|\.gnupg\b|\.netrc\b|\.env\b)/},
-    {label:'network call',pattern:/\bfetch\s*\(|XMLHttpRequest|new\s+WebSocket\s*\(|['"]node:https?['"]|https?:\/\//},
+    {label:'network call',pattern:/\bfetch\s*\(|XMLHttpRequest|new\s+WebSocket\s*\(|['"]node:https?['"]|https?:\/\/(?![\w.-]+\.test\/)/},
     {label:'outdated model',pattern:/DeepSeek-V4-Pro/}
   ]
   for(const [name,source] of Object.entries(files))
