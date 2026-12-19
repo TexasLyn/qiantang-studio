@@ -101,6 +101,103 @@ function safeDebugSnapshot(dbg) {
   };
 }
 
+/* 安全读取未知对象字段（容忍抛错 getter / Proxy） */
+function readField(obj, key) {
+  try { return obj[key]; } catch { return undefined; }
+}
+
+function safeArray(value, max) {
+  try {
+    if (!Array.isArray(value)) return [];
+    const len = readField(value, 'length');
+    const n = typeof len === 'number' && Number.isFinite(len) ? Math.min(Math.max(0, Math.trunc(len)), max) : 0;
+    const out = [];
+    for (let i = 0; i < n; i++) out.push(readField(value, i));
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function safeString(value, max) {
+  return typeof value === 'string' ? value.slice(0, max) : '';
+}
+
+function safeInt(value, { min = 0, max = Number.MAX_SAFE_INTEGER, fallback = 0 } = {}) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  const n = Math.trunc(value);
+  return n < min || n > max ? fallback : n;
+}
+
+const CHECKPOINT_STAGE_RE = /^[a-z][a-z0-9_-]{0,31}$/i;
+const MAX_CHECKPOINT_BYTES = 64000;
+
+function uniqueIds(list, maxItemLen, maxItems) {
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    if (typeof item !== 'string') continue;
+    const s = item.slice(0, maxItemLen);
+    if (!s || seen.has(s)) continue;
+    seen.add(s);
+    out.push(s);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+/* 有界、严格白名单、恶意类型容错的检查点快照：仅保留恢复所需字段，
+   不携带审批/提案/未提交写操作，避免刷新或重启后重放。 */
+export function sanitizeCheckpoint(cp, fallbackUpdatedAt = 0) {
+  if (!cp || typeof cp !== 'object') return null;
+  let isArray = true;
+  try { isArray = Array.isArray(cp); } catch { return null; }
+  if (isArray) return null;
+  const rawStage = safeString(readField(cp, 'stage'), 32).trim();
+  const loadedSkills = [];
+  for (const item of safeArray(readField(cp, 'loadedSkills'), 32)) {
+    if (!item || typeof item !== 'object') continue;
+    const id = safeString(readField(item, 'id'), 120).trim();
+    if (!id) continue;
+    loadedSkills.push({ id, summary: safeString(readField(item, 'summary'), 500) });
+  }
+  const accessedResources = [];
+  for (const item of safeArray(readField(cp, 'accessedResources'), 40)) {
+    if (!item || typeof item !== 'object') continue;
+    const id = safeString(readField(item, 'id'), 160).trim();
+    if (!id) continue;
+    const pageSet = new Set();
+    for (const p of safeArray(readField(item, 'pages'), 64)) {
+      if (typeof p === 'number' && Number.isSafeInteger(p) && p >= 0 && p <= 100000) pageSet.add(p);
+    }
+    accessedResources.push({
+      id,
+      name: safeString(readField(item, 'name'), 200).trim() || id,
+      pages: [...pageSet].sort((a, b) => a - b)
+    });
+  }
+  const updatedAt = safeInt(readField(cp, 'updatedAt'), { min: 0, fallback: 0 });
+  const snapshot = {
+    originalGoal: safeString(readField(cp, 'originalGoal'), 600),
+    docVersion: safeInt(readField(cp, 'docVersion'), { min: 0, max: 1e9, fallback: 0 }),
+    blockCount: safeInt(readField(cp, 'blockCount'), { min: 0, max: 1e9, fallback: 0 }),
+    docChangeCount: safeInt(readField(cp, 'docChangeCount'), { min: 0, max: 1e9, fallback: 0 }),
+    loadedSkills,
+    accessedResources,
+    keyChemicalFacts: uniqueIds(safeArray(readField(cp, 'keyChemicalFacts'), 28), 120, 28),
+    completedSteps: uniqueIds(safeArray(readField(cp, 'completedSteps'), 24), 300, 24),
+    pendingItems: uniqueIds(safeArray(readField(cp, 'pendingItems'), 8), 300, 8),
+    updatedAt: updatedAt || safeInt(fallbackUpdatedAt, { min: 0, max: Number.MAX_SAFE_INTEGER, fallback: 0 }),
+    stage: CHECKPOINT_STAGE_RE.test(rawStage) ? rawStage : ''
+  };
+  try {
+    if (new TextEncoder().encode(JSON.stringify(snapshot)).length > MAX_CHECKPOINT_BYTES) return null;
+  } catch {
+    return null;
+  }
+  return snapshot;
+}
+
 /* 序列化用于落盘的线程对象（保留待审阅提案快照、交互历史、引用溯源与脱敏调试指标） */
 export function serializeThread(thread) {
   const items = (thread.items || []).slice(-60).map(it => {
@@ -159,6 +256,7 @@ export function serializeThread(thread) {
           display: Array.isArray(ix.display) ? ix.display : []
         })) : [],
         citations: Array.isArray(it.citations) ? it.citations.slice(0, 30) : [],
+        checkpoint: sanitizeCheckpoint(readField(it, 'checkpoint'), it.finishedAt || it.startedAt || 0),
         debug: safeDebugSnapshot(it.debug),
         promptText: String(it.promptText || '').slice(0, 4000),
         hasExport: false

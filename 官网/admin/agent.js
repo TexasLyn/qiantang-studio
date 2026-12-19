@@ -1,3 +1,4 @@
+import {recordRun} from './recorder.js';
 import { runPiAgent } from './pi-adapter.js';
 import { createDomainContextState, buildResumePromptFromCheckpoint } from './context-manager.js';
 import { createAgentRenderer } from './agent-renderer.js';
@@ -418,15 +419,17 @@ export function createAgent(api) {
     return clean.length > 18 ? clean.slice(0, 18) + '…' : (clean || '新对话');
   }
 
-  async function send(overridePrompt) {
+  async function send(overridePrompt, parent = null) {
     const prompt = (overridePrompt !== undefined ? String(overridePrompt) : input).trim();
     if (!prompt || active) return;
     if (!modelOf(api) || (config.provider === 'direct' && !config.url)) {
       return $('[data-a="settings"]', panel)?.click();
     }
     renderer.hidePopover();
+    const owner = thread;
     await ensureSkillCatalog();
     await syncMaterials();
+    if (active || owner !== thread) return;
 
     const currentThread = thread;
     const ctrl = new AbortController();
@@ -489,6 +492,7 @@ export function createAgent(api) {
       checkpoint: null,
       promptText: prompt
     };
+    const recording = recordRun(turn,currentThread,base,version,api.rev,sessionConfig,modelOf(api),parent);
     const contextState = createDomainContextState({
       originalGoal: prompt,
       docVersion: version,
@@ -496,6 +500,12 @@ export function createAgent(api) {
       initialSkill: chosenSkillObj ? { id: chosenSkillObj.id, label: chosenSkillObj.label } : null,
       initialRefs: turnRefs
     });
+    const checkpoint = stage => {
+      turn.checkpoint = contextState.toCheckpoint({stage});
+      recording.event('checkpoint',{stage,steps:turn.checkpoint.completedSteps});
+      void recording.flush();
+      schedulePersist();
+    };
     const loadedSkills = new Set(chosenSkillId ? [chosenSkillId] : []);
     const gatewayDenied = [];
     const redactDiag = s => String(s || '')
@@ -550,6 +560,8 @@ export function createAgent(api) {
 
     const onEvent = event => {
       if (signal.aborted || currentThread !== thread) return;
+      recording.observe(event);
+      if (event.type === 'result') checkpoint('running');
       const { type, text, name, args, callId, result, usage, durationMs } = event;
       if (type === 'retry') status = text || '正在重试…';
       if (type === 'call') {
@@ -590,6 +602,7 @@ export function createAgent(api) {
       await api.save();
       assertCurrent();
       const rev = api.rev;
+      checkpoint('running');
 
       let explicitSkillText = '';
       if (chosenSkillId) {
@@ -607,6 +620,7 @@ export function createAgent(api) {
         const t0 = Date.now();
         explicitSkillText = await loadSkill(chosenSkillId, signal);
         assertCurrent();
+        recording.event('skill',{id:chosenSkillId,content:explicitSkillText,version:hashDoc({meta:explicitSkillText})});
         const step = findStep(scId);
         if (step) {
           step.status = 'ok';
@@ -622,6 +636,8 @@ export function createAgent(api) {
         turn.approvals.push(record);
         turn.status = 'waiting';
         status = '等待确认高风险操作';
+        recording.event('approval',{items,status:'waiting'});
+        checkpoint('waiting');
         currentExecCtx?.pauseTimeout?.();
         const onAbort = () => {
           if (pendingApprovals.has(apprId)) {
@@ -637,6 +653,7 @@ export function createAgent(api) {
           resolve: answer => {
             signal.removeEventListener('abort', onAbort);
             pendingApprovals.delete(apprId);
+            recording.event('resume',{kind:'approval',approved:answer.approved});
             record.status = answer.approved ? 'approved' : 'denied';
             record.reason = answer.reason || '';
             turn.status = 'running';
@@ -679,6 +696,8 @@ export function createAgent(api) {
           turn.interactions.push(record);
           turn.status = 'waiting';
           status = '等待用户回复';
+          recording.event('interaction',{spec});
+          checkpoint('waiting');
           currentExecCtx?.pauseTimeout?.();
           const onAbort = () => {
             if (pendingInteractions.has(ixId)) {
@@ -694,6 +713,7 @@ export function createAgent(api) {
             resolve: answer => {
               signal.removeEventListener('abort', onAbort);
               pendingInteractions.delete(ixId);
+              recording.event('resume',{kind:'interaction',status:answer.status,values:answer.values});
               record.status = answer.status === 'submitted' ? 'submitted' : 'cancelled';
               record.display = answer.display || [];
               record.error = '';
@@ -831,6 +851,7 @@ export function createAgent(api) {
           currentExecCtx = ctx;
           try {
             const out = await task.execute(name, args, s, ctx);
+            if (name === 'load_skill') recording.event('skill',{id:args.id,version:hashDoc({meta:out})});
             assertCurrent();
             turn.diff = task.diff();
             turn.citations = task.citations;
@@ -949,6 +970,8 @@ export function createAgent(api) {
       });
       status = applied ? '已应用，保存失败' : signal.aborted ? '已取消' : '本轮未应用';
     } finally {
+      if (currentThread !== thread) turn.status = 'aborted';
+      recording.finish(api.id===draftId?api.doc:base,api.id===draftId?api.version:version,api.id===draftId?api.rev:null,turnSnapshots.get(turnId)?.output);
       window.removeEventListener('beforeunload', onBeforeUnload);
       if (active?.ctrl === ctrl) active = null;
       if (currentThread === thread) {
@@ -1259,7 +1282,7 @@ export function createAgent(api) {
       case 'agentContinue': {
         const t = thread.items.find(x => x.id === value && x.type === 'assistant_turn');
         if (t?.checkpoint) {
-          return send(buildResumePromptFromCheckpoint(t.checkpoint, api.version));
+          return send(buildResumePromptFromCheckpoint(t.checkpoint, api.version),t.id);
         }
         if (t?.promptText) return send(t.promptText);
         return;

@@ -1,3 +1,4 @@
+import {saveTrace} from './trace-store.js'
 import http from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes, timingSafeEqual,createHash} from 'node:crypto'
@@ -112,6 +113,10 @@ const server=http.createServer(async(req,res)=>{
       }
     }
     if(!admin)fail(401,'登录已失效，请在新标签页登录后重试')
+    if(method==='PUT'&&path.startsWith('/api/traces/')){
+      saveTrace(data,path.slice('/api/traces/'.length),await json(req,8*1024*1024),fail)
+      return send({ok:true})
+    }
     if(path.startsWith('/api/materials')){
       const handled=await handleMaterialsRoute(req,res,{db,dataDir:data,read,send,fail,hash})
       if(handled!==false)return
