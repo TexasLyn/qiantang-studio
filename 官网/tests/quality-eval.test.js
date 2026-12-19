@@ -413,11 +413,17 @@ test('chemistry 层接受合法 \\ce{}、_{}/^{} 与闭合 $ 公式', () => {
   assert.equal(result.layers.chemistry.score, 100)
 })
 
-test('chemistry 层禁止原始 HTML 上下标标签', () => {
-  const doc = chemDoc('H<sub>2</sub>O 与 SO<sup>2-</sup> 使用了原始 HTML 标签。')
-  const result = evaluateQuality({ doc })
-  assert.equal(result.layers.chemistry.passed, false)
-  assert.ok(issueCodes(result.layers.chemistry).includes('raw-html-subsup'))
+test('chemistry 层禁止转义或非法原始 HTML 标签，接受编辑器编译后的 sub/sup', () => {
+  const escaped = evaluateQuality({ doc: chemDoc('H&lt;sub&gt;2&lt;/sub&gt;O 与 SO&lt;sup&gt;2-&lt;/sup&gt; 使用了转义 HTML 标签。') })
+  assert.equal(escaped.layers.chemistry.passed, false)
+  assert.ok(issueCodes(escaped.layers.chemistry).includes('raw-html-subsup'))
+
+  const unsafe = evaluateQuality({ doc: chemDoc('含非法标签 <script>x</script> 的化学式。') })
+  assert.equal(unsafe.layers.chemistry.passed, false)
+  assert.ok(issueCodes(unsafe.layers.chemistry).includes('raw-html-subsup'))
+
+  const compiled = evaluateQuality({ doc: chemDoc('H<sub>2</sub>O 与 SO<sup>2-</sup> 是编译后的安全上下标。') })
+  assert.equal(compiled.layers.chemistry.passed, true)
 })
 
 test('chemistry 层检测未闭合 \\ce{}、_{} 花括号与残缺 $ 定界符', () => {

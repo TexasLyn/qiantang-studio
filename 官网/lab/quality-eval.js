@@ -456,10 +456,10 @@ function chemistryLayer(doc, task) {
   const issues = []
   const raw = docRawWithTitle(doc)
 
-  const htmlHits = raw.match(/<\s*\/?\s*(?:sub|sup)\b[^>]*>/gi) || []
+  const unsafeHtmlHits = raw.match(/(?:&lt;\s*\/?\s*(?:sub|sup|script|div|font|table)\b[^&]*&gt;|<\s*\/?\s*(?:script|iframe|style|div|table|font|svg)\b[^>]*>)/gi) || []
   addCheck(
-    checks, issues, 'no-raw-html-subsup', htmlHits.length === 0,
-    `化学式禁止使用原始 HTML 上下标标签：${[...new Set(htmlHits.map(h => h.trim()))].join(' ')}`,
+    checks, issues, 'no-raw-html-subsup', unsafeHtmlHits.length === 0,
+    `化学式或正文存在未转义/非法原始 HTML 标签：${[...new Set(unsafeHtmlHits.map(h => h.trim()))].join(' ')}`,
     'raw-html-subsup'
   )
 
@@ -506,8 +506,8 @@ function chemistryLayer(doc, task) {
   }
 
   if (cf.requireFormula) {
-    const hasFormula = /\\ce\s*\{|[_^]\s*\{/.test(raw)
-    addCheck(checks, issues, 'formula-present', hasFormula, '未使用 \\ce{} 或 _{}/^{} 书写化学式', 'formula-missing')
+    const hasFormula = /\\ce\s*\{|[_^]\s*\{|<\s*(?:sub|sup)\b/i.test(raw)
+    addCheck(checks, issues, 'formula-present', hasFormula, '未使用规范化学式上下标写法', 'formula-missing')
   }
 
   return finalizeLayer('chemistry', checks, issues)

@@ -89,7 +89,7 @@ const EVAL_TASKS = [
         paragraphs: { min: 1 },
         roles: { forbid: EXAM_ROLES }
       },
-      intent: { mustInclude: ['电离平衡', '弱电解质', '电离方程式'], mustNotInclude: ['<sub>', '<sup>'] },
+      intent: { mustInclude: ['电离平衡', '弱电解质', '电离方程式'], mustNotInclude: ['&lt;sub&gt;', '&lt;sup&gt;'] },
       blocks: { require: ['p'], forbid: ['downloads', 'gallery'] },
       facts: ['电离平衡', '弱电解质', '电离方程式'],
       requireFormula: true
