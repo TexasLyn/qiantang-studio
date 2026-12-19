@@ -109,6 +109,25 @@ export function classifyEditRisk(edits, doc) {
       }
     } else if (name === 'move_block') {
       if (args.id) movedBlocks.add(args.id);
+    } else if (name === 'convert_block') {
+      const existing = (doc?.blocks || []).find(x => x && x.id === args.id);
+      if (existing?.role && ROLES[existing.role]) {
+        reasons.push({
+          id: args.id,
+          action: 'convert_role_block',
+          targetLabel: blockLabel(doc, args.id),
+          summary: `转换模板组件「${blockLabel(doc, args.id)}」类型为 ${args.targetType}`
+        });
+      }
+    } else if (name === 'update_download_card') {
+      if ((args.clear === true || args.link === '') && doc?.link) {
+        reasons.push({
+          id: 'doc:link',
+          action: 'clear_download',
+          targetLabel: '资料下载链接',
+          summary: '清空现有资料下载链接与提取码'
+        });
+      }
     } else if (name === 'import_material_to_draft') {
       const existingPages = (doc?.blocks || []).reduce((n, b) => n + (b.type === 'gallery' ? (b.items?.length || 0) : 0), 0);
       if (existingPages > 0) {

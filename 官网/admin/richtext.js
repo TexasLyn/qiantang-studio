@@ -374,6 +374,21 @@ export function mathToRuns(mathSrc, baseStyle = {}) {
   for (const [tex, uni] of MATH_SYMBOLS) {
     src = src.split(tex).join(uni);
   }
+  // 展开 \mathrm{...} / \text{...} / \operatorname{...}，兼容常见化学式 LaTeX 写法
+  for (const cmd of ['\\mathrm{', '\\text{', '\\operatorname{']) {
+    let safety = 0;
+    while (src.includes(cmd) && safety++ < 40) {
+      const at = src.indexOf(cmd);
+      let depth = 1, j = at + cmd.length;
+      while (j < src.length && depth > 0) {
+        if (src[j] === '{') depth++;
+        else if (src[j] === '}') depth--;
+        j++;
+      }
+      if (depth !== 0) break;
+      src = src.slice(0, at) + src.slice(at + cmd.length, j - 1) + src.slice(j);
+    }
+  }
   const runs = [];
   const push = (text, extra) => {
     if (!text) return;

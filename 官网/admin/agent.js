@@ -1,6 +1,7 @@
 import { runPiAgent } from './pi-adapter.js';
+import { createDomainContextState, buildResumePromptFromCheckpoint } from './context-manager.js';
 import { createAgentRenderer } from './agent-renderer.js';
-import { createSession, outline, tools, READ_ONLY_TOOLS, MUTATING_TOOLS } from './tools.js';
+import { createSession, outline, tools, selectInitialTools, READ_ONLY_TOOLS, MUTATING_TOOLS } from './tools.js';
 import { mergeSelectedChanges, revertSelectedChanges } from './commands.js';
 import { PERMISSION_MODES, normalizePermissionMode, createPermissionGateway } from './permissions.js';
 import { validateInteractionSubmission, collectInteractionFormValues } from './interactions.js';
@@ -99,6 +100,10 @@ function summarizeResult(name, result) {
   if (name === 'edit_text_range') return (result?.result?.matchedCount || 1) + ' 处局部修改';
   if (name === 'set_rich_runs') return (result?.result?.runCount || 0) + ' 个富文本片段';
   if (name === 'load_skill') return '规范已加载';
+  if (name === 'duplicate_block') return '已复制组件';
+  if (name === 'convert_block') return `已转为 ${result?.result?.targetType || '目标组件'}`;
+  if (name === 'update_download_card') return result?.result?.cleared ? '已清空下载卡' : '已更新下载卡';
+  if (name === 'discover_tools') return result?.activated?.length ? `动态挂载 ${result.activated.length} 个工具` : `发现 ${result?.matched?.length || 0} 个工具`;
   if (name === 'render_preview' || name === 'export_wechat_html') return (result?.images || 0) + ' 张图';
   return '已完成';
 }
@@ -481,8 +486,16 @@ export function createAgent(api) {
       interactions: [],
       citations: [],
       debug: null,
+      checkpoint: null,
       promptText: prompt
     };
+    const contextState = createDomainContextState({
+      originalGoal: prompt,
+      docVersion: version,
+      blockCount: base?.blocks?.length || 0,
+      initialSkill: chosenSkillObj ? { id: chosenSkillObj.id, label: chosenSkillObj.label } : null,
+      initialRefs: turnRefs
+    });
     const loadedSkills = new Set(chosenSkillId ? [chosenSkillId] : []);
     const gatewayDenied = [];
     const redactDiag = s => String(s || '')
@@ -716,6 +729,12 @@ export function createAgent(api) {
         });
       const refBlocks = turnRefs.filter(r => r.kind === 'block').map(r => ({ id: r.id, label: r.label }));
 
+      const { activeTools, dormantGroups } = selectInitialTools({
+        doc: base,
+        materials: cachedMaterials,
+        attachedFile
+      });
+
       const context = {
         title: base.meta.title,
         exam: base.exam,
@@ -730,7 +749,8 @@ export function createAgent(api) {
           total: cachedMaterials.length,
           items: resourceIndex
         },
-        skills: skillCatalog
+        skills: skillCatalog,
+        ...(dormantGroups.length ? { dormantToolGroups: dormantGroups } : {})
       };
 
       const systemParts = [CORE_SYSTEM_PROMPT];
@@ -749,8 +769,9 @@ export function createAgent(api) {
 
       const result = await runPiAgent({
         messages,
-        tools,
+        tools: activeTools,
         sessionConfig,
+        contextState,
         sessionId: currentThread.id,
         signal,
         onEvent: ev => {
@@ -798,10 +819,15 @@ export function createAgent(api) {
         execute: async (name, args, s, ctx) => {
           currentExecCtx = ctx;
           try {
-            const out = await task.execute(name, args, s);
+            const out = await task.execute(name, args, s, ctx);
             assertCurrent();
             turn.diff = task.diff();
             turn.citations = task.citations;
+            contextState.updateDocSnapshot({
+              version,
+              blockCount: task.doc?.blocks?.length || 0,
+              changeCount: turn.diff.length
+            });
             refresh();
             return out;
           } finally {
@@ -877,6 +903,7 @@ export function createAgent(api) {
       currentThread.provider = prov;
       turn.usage = result.usage;
       turn.debug = buildDebugSnapshot(task);
+      turn.checkpoint = contextState.toCheckpoint({ stage: 'completed' });
       turn.status = 'completed';
       turn.finishedAt = Date.now();
       status = turn.changeState === 'pending' ? '待审阅修改' : applied ? '已应用' : '已完成';
@@ -902,6 +929,10 @@ export function createAgent(api) {
         ? '任务已取消，未提交修改。'
         : (e?.message || '任务执行异常');
       turn.debug = buildDebugSnapshot(null, turn.error);
+      turn.checkpoint = contextState.toCheckpoint({
+        stage: signal.aborted ? 'aborted' : 'error',
+        error: turn.error
+      });
       status = applied ? '已应用，保存失败' : signal.aborted ? '已取消' : '本轮未应用';
     } finally {
       window.removeEventListener('beforeunload', onBeforeUnload);
@@ -1211,6 +1242,14 @@ export function createAgent(api) {
       case 'agentMore':
         openMorePopover(anchor);
         return;
+      case 'agentContinue': {
+        const t = thread.items.find(x => x.id === value && x.type === 'assistant_turn');
+        if (t?.checkpoint) {
+          return send(buildResumePromptFromCheckpoint(t.checkpoint, api.version));
+        }
+        if (t?.promptText) return send(t.promptText);
+        return;
+      }
       case 'agentRetry': {
         const turn = thread.items.find(x => x.id === value && x.type === 'assistant_turn');
         if (turn?.promptText) return send(turn.promptText);

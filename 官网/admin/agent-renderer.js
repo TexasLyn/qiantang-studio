@@ -208,9 +208,11 @@ function renderTurnError(turn) {
   if (!turn.error && turn.status !== 'aborted') return '';
   const msg = turn.error || '任务已停止，未提交修改。';
   const needModel = /模型|API|配置|HTTP 401|HTTP 403/i.test(msg);
+  const canContinue = Boolean(turn.checkpoint && (turn.checkpoint.completedSteps?.length || turn.checkpoint.accessedResources?.length));
   return `<div class="ag-card ag-err-card">` +
     `<p class="ag-err-text">${tx(msg)}</p>` +
     `<div class="ag-card-acts">` +
+      (canContinue ? `<button type="button" class="ag-mini is-brand" data-a="agentContinue" data-v="${at(turn.id)}">从检查点继续</button>` : '') +
       `<button type="button" class="ag-mini" data-a="agentRetry" data-v="${at(turn.id)}">重试</button>` +
       (needModel ? `<button type="button" class="ag-mini" data-a="settings">模型设置</button>` : '') +
     `</div>` +

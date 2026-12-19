@@ -16,7 +16,7 @@ import {build} from './delivery.js'
 const str={type:'string'}, index={type:'integer',minimum:0}, bool={type:'boolean'}
 const posInt={type:'integer',minimum:1}
 const object=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false})
-const editNames=['insert_block','update_block','move_block','delete_block','insert_image','move_page','update_meta','edit_text_range','set_rich_runs']
+const editNames=['insert_block','update_block','move_block','delete_block','duplicate_block','convert_block','update_download_card','insert_image','move_page','update_meta','edit_text_range','set_rich_runs']
 const props={type:'object',description:'仅使用组件 schema 中的可写参数。富文本字段支持安全行内标记（**加粗**、*斜体*、[u]下划线[/u]、[color=#hex]颜色[/color]、_{下标}、^{上标}、\\ce{}化学式、$...$公式），严禁原始 HTML。'}
 const edit=object({name:{type:'string',enum:editNames},args:{type:'object'}},['name','args'])
 const richStyleObj={
@@ -74,6 +74,10 @@ const specs={
   update_meta:['只改标题、作者或摘要',{title:str,author:str,digest:str}],
   delete_block:['删除普通组件，协作模式下需确认。模板组件可设置 hidden。',{id:str},['id']],
   move_block:['移动组件，index 是移动后的零基位置',{id:str,index},['id','index']],
+  duplicate_block:['复制指定普通组件（保留富文本与样式，自动生成新 ID 并插在原组件之后或指定 index）。不可复制品牌页眉/页脚。',{id:str,index},['id']],
+  convert_block:['在兼容文本组件间无损转换类型（p/h1/h2/callout/quote/preface/caption），保留内容、样式与位置。转换模板角色组件在协作模式下需确认。',{id:str,targetType:{type:'string',enum:['p','h1','h2','callout','quote','preface','caption']}},['id','targetType']],
+  update_download_card:['更新文章资料下载卡的 HTTPS 链接与提取码（或传 clear=true 清空，清空现有链接在协作模式下需确认）。',{link:str,code:str,clear:bool}],
+  discover_tools:['按分组或关键词动态发现并挂载未激活的扩展工具（如 materials 资料库工具、exam_media 试卷图页工具）。',{group:{type:'string',enum:['all','core','materials','exam_media','advanced_editor']},query:str}],
   batch_edit:['原子批量编辑。每项包含 name 和 args，最多 80 项',{edits:{type:'array',items:edit,maxItems:80,minItems:1}},['edits']],
   list_assets:['列出本稿画布内图片与旧版单份 PDF 附件的 assetId、分组与源页。',{offset:index}],
   read_exam_pages:['一次读取已导入画布的整组试题分页文字，默认 questions。仅当 nextOffset 非空时继续传 offset。',{group:{type:'string',enum:['questions','answers']},offset:index}],
@@ -100,14 +104,71 @@ const specs={
 export const READ_ONLY_TOOLS=new Set([
   'get_document','get_outline','get_selection','list_components','get_component_schema',
   'list_assets','read_exam_pages','read_page','validate_document','get_document_diff','load_skill',
-  'list_materials','search_materials','get_material_info','read_material','inspect_material_visual','cite_material'
+  'list_materials','search_materials','get_material_info','read_material','inspect_material_visual','cite_material',
+  'discover_tools'
 ])
 
 export const MUTATING_TOOLS=new Set([...editNames,'batch_edit','import_material_to_draft'])
 
+export const TOOL_GROUPS=Object.freeze({
+  core:{
+    label:'核心编辑与交互',
+    tools:['get_outline','get_document','get_selection','edit_text_range','update_block','insert_block','delete_block','move_block','batch_edit','update_meta','validate_document','get_document_diff','undo','ask_user','load_skill','discover_tools']
+  },
+  advanced_editor:{
+    label:'组件复制/转换、下载卡与交付',
+    tools:['set_rich_runs','list_components','get_component_schema','duplicate_block','convert_block','update_download_card','render_preview','export_wechat_html']
+  },
+  materials:{
+    label:'统一资料库检索、分页读取与视觉查看',
+    tools:['list_materials','search_materials','get_material_info','read_material','inspect_material_visual','cite_material','import_material_to_draft']
+  },
+  exam_media:{
+    label:'试卷图页、素材读取与旧版 PDF 导入',
+    tools:['list_assets','read_exam_pages','read_page','insert_image','move_page','import_pdf']
+  }
+})
+
 export const tools=Object.entries(specs).map(([name,[description,properties={},required]])=>({
   type:'function',function:{name,description,parameters:object(properties,required)}
 }))
+
+const toolsByName=new Map(tools.map(t=>[t.function.name,t]))
+
+export function selectInitialTools({doc=null,materials=[],attachedFile=null}={}){
+  const activeGroups=['core','advanced_editor']
+  const hasGallery=Array.isArray(doc?.blocks)&&doc.blocks.some(b=>b.type==='gallery'||b.type==='image')
+  if(doc?.exam||attachedFile||hasGallery)activeGroups.push('exam_media')
+  if((Array.isArray(materials)&&materials.length>0)||doc?.exam)activeGroups.push('materials')
+  const names=new Set()
+  for(const g of activeGroups){
+    for(const n of TOOL_GROUPS[g]?.tools||[])names.add(n)
+  }
+  const activeTools=tools.filter(t=>names.has(t.function.name))
+  const dormantGroups=Object.entries(TOOL_GROUPS)
+    .filter(([k])=>!activeGroups.includes(k))
+    .map(([id,meta])=>({id,label:meta.label,count:meta.tools.length}))
+  return {activeTools,activeGroups,dormantGroups}
+}
+
+export function resolveDiscoveredTools({group='all',query=''}={}){
+  const q=String(query||'').trim().toLowerCase()
+  const targetNames=new Set()
+  if(group&&group!=='all'&&TOOL_GROUPS[group]){
+    for(const n of TOOL_GROUPS[group].tools)targetNames.add(n)
+  }else{
+    for(const t of tools)targetNames.add(t.function.name)
+  }
+  const matched=[]
+  for(const n of targetNames){
+    const spec=toolsByName.get(n)
+    if(!spec)continue
+    if(!q||n.toLowerCase().includes(q)||spec.function.description.toLowerCase().includes(q)){
+      matched.push(spec)
+    }
+  }
+  return matched
+}
 
 const RICH_KEYS=new Set(['text','body','title','intro','note','tip','cta','copyright'])
 const limit=(s,n=4000)=>String(s??'').replace(/data:[^\s]*base64,[\w+/=]+/gi,'[图片]').slice(0,n)
@@ -232,12 +293,23 @@ export function createSession({
     if(Number.isInteger(page)&&page>0)accessedMaterials.get(mat.id).pagesRead.add(page)
   }
 
-  async function execute(name,args,signal){
+  async function execute(name,args,signal,execCtx){
     const guard=()=>{signal.throwIfAborted();assertCurrent()}
     guard()
     checkArgs(name,args)
     const {id,offset=0,assetId}=args
     switch(name){
+      case 'discover_tools':{
+        const matched=resolveDiscoveredTools({group:args.group||'all',query:args.query||''})
+        const activated=execCtx?.activateTools?execCtx.activateTools(matched):[]
+        return {
+          ok:true,
+          activated,
+          activeToolCount:execCtx?.getActiveToolNames?execCtx.getActiveToolNames().length:tools.length,
+          groups:Object.entries(TOOL_GROUPS).map(([gid,meta])=>({id:gid,label:meta.label,tools:meta.tools})),
+          matched:matched.map(t=>({name:t.function.name,description:t.function.description.slice(0,80)}))
+        }
+      }
       case 'get_outline':return outline(doc)
       case 'get_selection':return selection
       case 'list_components':return listComponents()

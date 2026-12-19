@@ -2,7 +2,8 @@ import {getComponentSchema, validateProps, roles as ROLES} from './registry.js';
 import {markupToRich, richToMarkup, richToPlain, patchRichHtml, validateRichRuns, serializeRichRuns} from './richtext.js';
 const TEMPLATE_ROLES=new Set(Object.keys(ROLES));
 const DANGEROUS=new Set(['__proto__','constructor','prototype']);
-const COMMANDS=new Set(['insert_block','update_block','move_block','delete_block','move_page','insert_image','update_meta','edit_text_range','set_rich_runs','batch_edit','local_edit']);
+const COMMANDS=new Set(['insert_block','update_block','move_block','delete_block','duplicate_block','convert_block','update_download_card','move_page','insert_image','update_meta','edit_text_range','set_rich_runs','batch_edit','local_edit']);
+const CONVERTIBLE_TYPES=new Set(['p','h1','h2','callout','quote','preface','caption']);
 const META_KEYS=['title','author','digest'];
 const CONTENT_KEYS=new Set(['text','body','title','intro']);
 const RICH_KEYS=new Set(['text','body','title','intro','note','tip','cta','copyright']);
@@ -363,6 +364,114 @@ function updateMeta(working,args){
   return {fields:keys.slice()};
 }
 
+function duplicateBlock(working,args){
+  checkKeys(args,['id','index'],['id'],'duplicate_block');
+  if(typeof args.id!=='string'||!args.id)throw new Error('duplicate_block 缺少有效 id');
+  const srcIdx=working.blocks.findIndex(b=>b&&b.id===args.id);
+  if(srcIdx<0)throw new Error('未找到组件: '+args.id);
+  const src=working.blocks[srcIdx];
+  const info=componentInfo(src.type);
+  if(info.position==='first'||info.position==='last')throw new Error('品牌页眉或页脚组件不可复制');
+  const used=new Set();
+  for(const b of working.blocks){
+    if(b?.id)used.add(b.id);
+    if(Array.isArray(b?.items))for(const it of b.items)if(it?.id)used.add(it.id);
+  }
+  const copy=structuredClone(src);
+  copy.id=nextId(used);
+  used.add(copy.id);
+  delete copy.role; // 避免与模板唯一角色（如 intro/questions）冲突
+  if(Array.isArray(copy.items)){
+    for(const it of copy.items){
+      if(it&&typeof it==='object'){
+        it.id=nextId(used);
+        used.add(it.id);
+      }
+    }
+  }
+  const hasHeader=working.blocks[0]?.type==='header';
+  const hasFooter=working.blocks.at(-1)?.type==='footer';
+  const minIdx=hasHeader?1:0;
+  const maxIdx=hasFooter?working.blocks.length-1:working.blocks.length;
+  let targetIdx=args.index===undefined?srcIdx+1:safeInt(args.index,'index');
+  targetIdx=Math.max(minIdx,Math.min(maxIdx,targetIdx));
+  working.blocks.splice(targetIdx,0,copy);
+  return {id:copy.id,sourceId:src.id,type:copy.type,index:targetIdx};
+}
+
+function extractBlockRichField(b){
+  if(b.type==='preface'||b.type==='callout')return 'body';
+  if(hasOwn(b,'text'))return 'text';
+  if(hasOwn(b,'body'))return 'body';
+  return 'text';
+}
+
+function convertBlock(working,args){
+  checkKeys(args,['id','targetType'],['id','targetType'],'convert_block');
+  if(typeof args.id!=='string'||!args.id)throw new Error('convert_block 缺少有效 id');
+  if(typeof args.targetType!=='string'||!CONVERTIBLE_TYPES.has(args.targetType)){
+    throw new Error('仅支持在文本类组件间转换（p/h1/h2/callout/quote/preface/caption）');
+  }
+  const idx=working.blocks.findIndex(b=>b&&b.id===args.id);
+  if(idx<0)throw new Error('未找到组件: '+args.id);
+  const old=working.blocks[idx];
+  if(!CONVERTIBLE_TYPES.has(old.type)){
+    throw new Error(`组件 ${old.type} 不是文本类组件，不可直接转换`);
+  }
+  if(old.type===args.targetType)return {id:old.id,fromType:old.type,targetType:args.targetType,unchanged:true};
+  const fresh=structuredClone(newBlock(args.targetType));
+  fresh.id=old.id;
+  if(old.role)fresh.role=old.role;
+  if(old.hidden)fresh.hidden=true;
+  const srcKey=extractBlockRichField(old);
+  const dstKey=extractBlockRichField(fresh);
+  if(typeof old[srcKey]==='string')fresh[dstKey]=old[srcKey];
+  if(old.title&&hasOwn(fresh,'title'))fresh.title=old.title;
+  working.blocks[idx]=fresh;
+  return {id:fresh.id,fromType:old.type,targetType:args.targetType,index:idx};
+}
+
+function updateDownloadCard(working,args){
+  checkKeys(args,['link','code','clear'],[],'update_download_card');
+  if(args.clear===true){
+    working.link='';
+    working.code='';
+    return {cleared:true,link:'',code:''};
+  }
+  if(args.link===undefined&&args.code===undefined){
+    throw new Error('update_download_card 需提供 link、code 或 clear');
+  }
+  if(args.link!==undefined){
+    if(typeof args.link!=='string')throw new Error('link 必须是字符串');
+    const trimmed=args.link.trim();
+    if(trimmed){
+      let u;
+      try{u=new URL(trimmed);}catch{throw new Error('下载链接格式无效，须为完整 HTTPS 地址');}
+      if(u.protocol!=='https:'||u.username||u.password)throw new Error('下载链接必须为不含凭据的 HTTPS 地址');
+      working.link=u.href;
+    }else{
+      working.link='';
+    }
+  }
+  if(args.code!==undefined){
+    if(typeof args.code!=='string'||args.code.length>40)throw new Error('提取码必须为不超过 40 字的字符串');
+    if(/<\/?[a-z!/][^>]*>/i.test(args.code))throw new Error('提取码不允许包含 HTML');
+    working.code=args.code.trim();
+  }
+  let card=working.blocks.find(b=>b&&b.role==='download');
+  if(working.link){
+    if(card){
+      card.hidden=false;
+    }else{
+      card=structuredClone(newBlock('downloads'));
+      card.role='download';
+      const footerIdx=working.blocks.findIndex(b=>b&&b.type==='footer');
+      working.blocks.splice(footerIdx<0?working.blocks.length:footerIdx,0,card);
+    }
+  }
+  return {link:working.link||'',code:working.code||'',cardId:card?.id||''};
+}
+
 function validateDoc(doc){
   if(!isPlainObject(doc))throw new Error('文档结构无效');
   if(!isPlainObject(doc.meta))throw new Error('文档 meta 无效');
@@ -404,6 +513,9 @@ function runCommand(working,name,args,source){
     case 'update_block':return {doc:working,result:updateBlock(working,args)};
     case 'move_block':return {doc:working,result:moveBlock(working,args)};
     case 'delete_block':return {doc:working,result:deleteBlock(working,args)};
+    case 'duplicate_block':return {doc:working,result:duplicateBlock(working,args)};
+    case 'convert_block':return {doc:working,result:convertBlock(working,args)};
+    case 'update_download_card':return {doc:working,result:updateDownloadCard(working,args)};
     case 'move_page':return {doc:working,result:movePage(working,args)};
     case 'insert_image':return {doc:working,result:insertImage(working,args)};
     case 'update_meta':return {doc:working,result:updateMeta(working,args)};
@@ -521,6 +633,12 @@ export function diffDocuments(before,after){
       out.push({id:`meta:${k}`,kind:'meta',label:metaLabels[k]||k,before:fmtField(k,bm[k]),after:fmtField(k,am[k])});
     }
   }
+  if((bDoc.link||'')!==(aDoc.link||'')){
+    out.push({id:'doc:link',kind:'meta',label:'下载链接',before:bDoc.link||'',after:aDoc.link||''});
+  }
+  if((bDoc.code||'')!==(aDoc.code||'')){
+    out.push({id:'doc:code',kind:'meta',label:'提取码',before:bDoc.code||'',after:aDoc.code||''});
+  }
   const bList=Array.isArray(bDoc.blocks)?bDoc.blocks:[];
   const aList=Array.isArray(aDoc.blocks)?aDoc.blocks:[];
   const bMap=new Map(),aMap=new Map();
@@ -574,6 +692,8 @@ export function mergeSelectedChanges(base,staged,selectedIds){
   for(const k of META_KEYS){
     if(pick.has('meta:'+k))out.meta[k]=staged.meta[k];
   }
+  if(pick.has('doc:link'))out.link=staged.link;
+  if(pick.has('doc:code'))out.code=staged.code;
   const baseMap=new Map(base.blocks.map(b=>[b.id,b]));
   const stagedMap=new Map(staged.blocks.map(b=>[b.id,b]));
   const movedSelected=allDiffs.some(d=>d.kind==='moved'&&pick.has(d.id));
@@ -625,6 +745,8 @@ export function revertSelectedChanges(current,base,revertIds){
   for(const k of META_KEYS){
     if(ids.has('meta:'+k))out.meta[k]=base.meta[k];
   }
+  if(ids.has('doc:link'))out.link=base.link;
+  if(ids.has('doc:code'))out.code=base.code;
   const baseMap=new Map(base.blocks.map(b=>[b.id,b]));
   const nextBlocks=[];
   for(const cb of out.blocks){

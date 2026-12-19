@@ -16,6 +16,7 @@ import {
   getCurrentSystemMessage,
   getCurrentTools,
 } from '../vendor/pi-agent-core.js';
+import { compactDomainContext } from './context-manager.js';
 
 const TOOL_RESULT_LIMIT = 6000;
 const MAX_CALLS_PER_STEP = 48;
@@ -538,67 +539,8 @@ export function createServerProxyStreamFn({ proxyUrl, onStepStart } = {}) {
 /**
  * 折叠较早轮次中的大体积只读工具返回，保留最近 2 个助手轮次与当前用户任务
  */
-export function compactPiMessages(messages, isReadOnly, maxTokens = 128000) {
-  if (!Array.isArray(messages) || !messages.length) return messages;
-  const assistantIndices = [];
-  for (let i = 0; i < messages.length; i++) {
-    if (messages[i]?.role === 'assistant') assistantIndices.push(i);
-  }
-  let out = messages;
-  if (assistantIndices.length >= 3 && typeof isReadOnly === 'function') {
-    const cutoff = assistantIndices[assistantIndices.length - 2];
-    out = messages.map((m, idx) => {
-      if (idx >= cutoff || m?.role !== 'toolResult') return m;
-      if (!isReadOnly(m.toolName)) return m;
-      const text = extractTextFromBlocks(m.content);
-      const hasImages = Array.isArray(m.content) && m.content.some((b) => b.type === 'image');
-      if (!hasImages && text.length <= 3200) return m;
-      return {
-        ...m,
-        content: [
-          {
-            type: 'text',
-            text: JSON.stringify({
-              compacted: true,
-              tool: m.toolName,
-              originalChars: text.length,
-              hadImages: hasImages || undefined,
-              note: '该较早的只读工具返回已自动折叠以节省上下文，如需核对细节可再次调用该工具。',
-            }),
-          },
-        ],
-      };
-    });
-  }
-
-  // 若总估算 token 仍超出预算，按对话单元裁剪最早的历史，始终保留 system、当前用户任务与最新工具结果
-  const budget = Math.max(256, Math.floor(maxTokens * 0.85));
-  if (tokenEstimate(out) <= budget) return out;
-
-  let lastUserIdx = -1;
-  for (let i = out.length - 1; i >= 0; i--) {
-    if (out[i]?.role === 'user') {
-      lastUserIdx = i;
-      break;
-    }
-  }
-  if (lastUserIdx <= 0) return out;
-
-  const systems = out.filter((m) => m?.role === 'system');
-  const currentTurn = out.slice(lastUserIdx);
-  const earlier = out.slice(0, lastUserIdx).filter((m) => m?.role !== 'system');
-  let used = tokenEstimate(systems) + tokenEstimate(currentTurn);
-  const keptEarlier = [];
-  for (let i = earlier.length - 1; i >= 0; i--) {
-    const cost = tokenEstimate(earlier[i]);
-    if (used + cost <= budget) {
-      keptEarlier.unshift(earlier[i]);
-      used += cost;
-    } else {
-      break;
-    }
-  }
-  return [...systems, ...keptEarlier, ...currentTurn];
+export function compactPiMessages(messages, isReadOnly, maxTokens = 128000, contextState = null) {
+  return compactDomainContext(messages, contextState, { isReadOnly, maxTokens });
 }
 
 /**
@@ -649,6 +591,7 @@ export async function runPiAgent({
   execute,
   request,
   sessionConfig = null,
+  contextState = null,
   proxyUrl,
   signal,
   onEvent = () => {},
@@ -730,7 +673,8 @@ export async function runPiAgent({
   let steps = 0;
   const executedCallIds = new Set();
   const toolTrace = [];
-  const validToolNames = tools.map((t) => t?.function?.name || t?.name).filter(Boolean);
+  const activeToolMap = new Map();
+  let toolsDirty = false;
 
   const publicUsage = () => ({
     prompt_tokens: totalUsage.prompt_tokens,
@@ -741,8 +685,8 @@ export async function runPiAgent({
     ...(totalUsage.estimated ? { estimated: true } : {}),
   });
 
-  // 适配钱塘 Tool Registry -> Pi AgentTool[]（绝不暴露 Pi 默认 Bash/FS 工具）
-  const piTools = tools.map((spec) => {
+  // 适配钱塘 Tool Registry -> Pi AgentTool（支持 discover_tools 运行时动态挂载新工具组）
+  const wrapSpec = (spec) => {
     const fn = spec.function || spec;
     const name = fn.name;
     const readOnly = typeof isReadOnly === 'function' ? Boolean(isReadOnly(name)) : false;
@@ -769,6 +713,23 @@ export async function runPiAgent({
             callId: toolCallId,
             pauseTimeout,
             resumeTimeout,
+            activateTools: (extraSpecs) => {
+              if (!Array.isArray(extraSpecs) || !extraSpecs.length || !agentRef) return [];
+              const added = [];
+              for (const s of extraSpecs) {
+                const n = s?.function?.name || s?.name;
+                if (!n || activeToolMap.has(n)) continue;
+                const wrapped = wrapSpec(s);
+                activeToolMap.set(n, wrapped);
+                added.push(n);
+              }
+              if (added.length) {
+                toolsDirty = true;
+                if (agentRef?.state) agentRef.state.tools = [...activeToolMap.values()];
+              }
+              return added;
+            },
+            getActiveToolNames: () => [...activeToolMap.keys()],
           });
         } catch (err) {
           resumeTimeout();
@@ -776,6 +737,7 @@ export async function runPiAgent({
           const errObj = { error: `工具执行失败：${errorText(err)}` };
           const durationMs = Math.max(0, Date.now() - started);
           toolTrace.push({ callId: toolCallId, name, ok: false, durationMs, error: errObj.error });
+          contextState?.recordToolOutcome?.(name, params, errObj, { isError: true });
           return {
             content: [{ type: 'text', text: JSON.stringify(errObj) }],
             details: { rawResult: errObj, durationMs },
@@ -803,6 +765,7 @@ export async function runPiAgent({
 
         const isErr = Boolean(summaryResult?.error || summaryResult?.denied);
         toolTrace.push({ callId: toolCallId, name, ok: !isErr, durationMs });
+        contextState?.recordToolOutcome?.(name, params, summaryResult, { isError: isErr });
         return {
           content: contentBlocks,
           details: { rawResult: summaryResult, durationMs },
@@ -810,7 +773,14 @@ export async function runPiAgent({
         };
       },
     };
-  });
+  };
+
+  for (const spec of tools) {
+    const wrapped = wrapSpec(spec);
+    activeToolMap.set(wrapped.name, wrapped);
+  }
+  const piTools = [...activeToolMap.values()];
+  const getValidToolNames = () => [...activeToolMap.keys()];
 
   const useServerProxy = Boolean(
     !request && sessionConfig && (sessionConfig.provider === 'magpie' || sessionConfig.provider === 'newapi'),
@@ -857,6 +827,16 @@ export async function runPiAgent({
     sessionId,
     maxTokens: Math.min(4096, Math.max(256, maxTokens)),
     toolExecution: 'parallel',
+    prepareNextTurnWithContext: ({ context: curCtx }) => {
+      if (!toolsDirty) return undefined;
+      toolsDirty = false;
+      return {
+        context: {
+          ...curCtx,
+          tools: [...activeToolMap.values()],
+        },
+      };
+    },
     transformContext: async (ctxMessages) => {
       if (steps >= maxSteps) {
         stepLimitHit = true;
@@ -872,20 +852,22 @@ export async function runPiAgent({
         const txt = extractTextFromBlocks(m.content);
         const hit = txt.match(/^Tool\s+(.+?)\s+not found$/);
         if (!hit) return m;
+        const names = getValidToolNames();
+        const hint = names.includes('discover_tools') ? '（如需未挂载的分组工具，可先调用 discover_tools 按需启用）' : '';
         return {
           ...m,
           content: [
             {
               type: 'text',
-              text: `未知工具 "${hit[1]}"。当前会话仅支持以下钱塘化韵编辑与资料工具：${validToolNames.join('、')}。请改用上述可用工具之一。`,
+              text: `未知工具 "${hit[1]}"。当前已挂载的钱塘化韵工具：${names.join('、')}${hint}。请改用可用工具。`,
             },
           ],
         };
       });
-      return compactPiMessages(enriched, isReadOnly, maxTokens);
+      return compactPiMessages(enriched, isReadOnly, maxTokens, contextState);
     },
     missingToolError: (toolCall) =>
-      `未知工具 "${toolCall?.name || ''}"。当前会话仅支持以下钱塘化韵编辑与资料工具：${validToolNames.join('、')}。请改用上述可用工具之一。`,
+      `未知工具 "${toolCall?.name || ''}"。当前已挂载的钱塘化韵工具：${getValidToolNames().join('、')}。请改用上述可用工具之一。`,
     beforeToolCall: async ({ toolCall }) => {
       controller.signal.throwIfAborted();
       if (executedCallIds.has(toolCall.id)) {
