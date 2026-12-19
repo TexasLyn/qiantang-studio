@@ -70,7 +70,38 @@ function safeProposalSnapshot(prop) {
   }
 }
 
-/* 序列化用于落盘的线程对象（保留待审阅提案快照、交互历史与引用溯源） */
+function safeDebugSnapshot(dbg) {
+  if (!dbg || typeof dbg !== 'object') return null;
+  const cm = dbg.contextMetrics && typeof dbg.contextMetrics === 'object'
+    ? {
+        modelContextWindow: dbg.contextMetrics.modelContextWindow || 0,
+        lastRequestPromptTokens: dbg.contextMetrics.lastRequestPromptTokens || 0,
+        peakContextTokens: dbg.contextMetrics.peakContextTokens || 0,
+        lastBreakdown: dbg.contextMetrics.lastBreakdown || null,
+        compactionEvents: Array.isArray(dbg.contextMetrics.compactionEvents)
+          ? dbg.contextMetrics.compactionEvents.slice(-24)
+          : [],
+        stepMetrics: Array.isArray(dbg.contextMetrics.stepMetrics)
+          ? dbg.contextMetrics.stepMetrics.slice(-40)
+          : []
+      }
+    : null;
+  return {
+    provider: dbg.provider || '',
+    model: dbg.model || '',
+    transport: dbg.transport || '',
+    capabilities: dbg.capabilities || null,
+    loadedSkills: Array.isArray(dbg.loadedSkills) ? dbg.loadedSkills.slice(0, 12) : [],
+    contextSources: dbg.contextSources || null,
+    contextMetrics: cm,
+    toolCallsCount: dbg.toolCallsCount || 0,
+    durationMs: dbg.durationMs || 0,
+    deniedReasons: Array.isArray(dbg.deniedReasons) ? dbg.deniedReasons.slice(0, 20) : [],
+    error: dbg.error ? String(dbg.error).slice(0, 400) : ''
+  };
+}
+
+/* 序列化用于落盘的线程对象（保留待审阅提案快照、交互历史、引用溯源与脱敏调试指标） */
 export function serializeThread(thread) {
   const items = (thread.items || []).slice(-60).map(it => {
     if (it.type === 'user_message') {
@@ -128,6 +159,7 @@ export function serializeThread(thread) {
           display: Array.isArray(ix.display) ? ix.display : []
         })) : [],
         citations: Array.isArray(it.citations) ? it.citations.slice(0, 30) : [],
+        debug: safeDebugSnapshot(it.debug),
         promptText: String(it.promptText || '').slice(0, 4000),
         hasExport: false
       };

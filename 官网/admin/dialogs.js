@@ -186,7 +186,7 @@ function settings(api,after){
   <div id="direct"><label>API 地址<input id="endpoint" placeholder="https://…/v1" value="${esc(config.url)}"></label>
   <label>模型名称<input id="model" value="${esc(config.model)}"></label><label>API Key<input autocomplete="off" type="password" id="key"></label>
   <p>浏览器直连，需接口允许跨域。密钥只在当前页面使用，刷新后清除。切换地址需重填密钥。</p></div>
-  <label>每轮 Token 预算<select id="agentBudget"><option value="64000">64,000 · 单段编辑</option><option value="128000">128,000 · 试卷成稿</option><option value="256000">256,000 · 长卷分析</option></select></label>
+  <label>单次上下文目标上限<select id="agentBudget"><option value="64000">64,000 · 紧凑压缩</option><option value="128000">128,000 · 标准试卷成稿</option><option value="256000">256,000 · 长卷深度分析</option></select></label>
   <label><input id="vision" type="checkbox" ${config.vision?'checked':''}> 视觉模型 · 分析时一并发送试题图片</label>`+actions(main('set','保存设置')+btn('test','测试连接')+btn('probe','检测 Agent 工具调用'))+'<p id="testResult"></p><p id="testMeta" class="ai-state"></p><p id="probeResult" class="ai-state"></p>')
   $('#agentBudget').value=String(config.budget)
   $('#provider').value=config.provider

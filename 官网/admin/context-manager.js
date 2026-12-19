@@ -1,20 +1,21 @@
 /**
- * 钱塘化韵 Studio · 领域上下文工程与任务检查点管理器（admin/context-manager.js）
+ * 钱塘化韵 Studio · 领域上下文工程与预算管理器（admin/context-manager.js）
  *
- * 设计目标：
- * Pi 的 transformContext 仅提供扩展钩子，不包含面向化学教育内容生产的保留策略。
- * 本模块负责在长任务与上下文压缩过程中，严格保留以下 7 项领域不变量：
- * 1. 用户原始目标（originalGoal）
- * 2. 已加载的编辑规范与 Skill 关键约束（loadedSkills）
- * 3. 化学式、方程式与关键题号数据（keyChemicalFacts）
- * 4. 文件引用与资料来源（accessedResources / citations）
- * 5. 当前文档版本与变更计数（docVersion / docChangeCount）
- * 6. 已完成的任务步骤（completedSteps）
- * 7. 尚未完成的任务、未解决检查项及待确认事项（pendingItems）
+ * 核心职责：
+ * 1. 多模态安全 Token 估算：绝不对 ImageContent Base64 做 JSON.stringify 文本估算，
+ *    按真实视觉块预算（~1,280 tokens/帧）估算，并剥离未回放的 thinking 块。
+ * 2. 四层请求前上下文压缩（接入 Pi transformContext）：
+ *    - Tier 1：视觉帧滚动窗口（活跃上下文常驻 <= 2 帧，更早视觉帧释放为结构化指针，支持 8/20/40 页扫描件）
+ *    - Tier 2：重复只读工具结果去重（相同 tool + args 的旧只读返回自动折叠为指针）
+ *    - Tier 3：较早大体积只读结果保真折叠（保留 materialId、页码、blockIds 与关键化学式）
+ *    - Tier 4：按真实模型上下文窗口（扣除输出/推理预留空间）动态裁剪历史并注入 7 项领域不变量检查点锚点
+ * 3. 输出透明的上下文构成明细与压缩日志，供开发者调试视图明确区分「单次上下文占用」与「任务累计消耗」。
  */
 
 const CHEM_EXTRACT_RE = /\\ce\{[^{}]{1,80}\}|\b(?:[A-Z][a-z]?(?:\d|_\{\d+\}|[₀-₉])?){2,}(?:[+-]|\^\{[0-9+-]+\})?\b/g;
 const QNUM_EXTRACT_RE = /第\s*\d{1,2}\s*题/g;
+
+export const ESTIMATED_IMAGE_TOKENS = 1280;
 
 function extractText(blocks) {
   if (typeof blocks === 'string') return blocks;
@@ -25,11 +26,168 @@ function extractText(blocks) {
     .join('\n');
 }
 
-export function estimateTokens(value) {
-  const text = typeof value === 'string' ? value : (JSON.stringify(value) ?? '');
+export function estimateTextTokens(text) {
+  const s = String(text ?? '');
+  if (!s) return 0;
   let units = 0;
-  for (const ch of text) units += (ch.codePointAt(0) > 127 ? 4 : 1);
+  for (const ch of s) units += (ch.codePointAt(0) > 127 ? 4 : 1);
   return Math.max(1, Math.ceil(units / 4));
+}
+
+/**
+ * 结构化多模态安全估算：
+ * - 绝不对 ImageContent 的 Base64 字符串做文本长度估算（防止单图被高估 55 倍）
+ * - 默认不将未回放的 thinking 计入上游请求上下文占用（除非 includeThinking=true）
+ */
+export function estimateMessageTokens(message, { includeThinking = false } = {}) {
+  if (!message || typeof message !== 'object') return 0;
+  if (typeof message.content === 'string') {
+    return estimateTextTokens(message.content) + 4;
+  }
+  if (!Array.isArray(message.content)) return 4;
+  let total = 4;
+  for (const block of message.content) {
+    if (!block || typeof block !== 'object') continue;
+    if (block.type === 'text') {
+      total += estimateTextTokens(block.text || '');
+    } else if (block.type === 'image') {
+      total += ESTIMATED_IMAGE_TOKENS;
+    } else if (block.type === 'toolCall') {
+      total += estimateTextTokens(block.name || '') + estimateTextTokens(JSON.stringify(block.arguments || {})) + 8;
+    } else if (block.type === 'thinking') {
+      if (includeThinking) total += estimateTextTokens(block.thinking || '');
+    }
+  }
+  return total;
+}
+
+export function estimateTokens(value) {
+  if (typeof value === 'string') return estimateTextTokens(value);
+  if (Array.isArray(value)) {
+    let sum = 0;
+    for (const item of value) {
+      if (item && typeof item === 'object' && 'role' in item) {
+        sum += estimateMessageTokens(item);
+      } else {
+        sum += estimateTextTokens(JSON.stringify(item) ?? '');
+      }
+    }
+    return sum;
+  }
+  if (value && typeof value === 'object' && 'role' in value) {
+    return estimateMessageTokens(value);
+  }
+  return estimateTextTokens(JSON.stringify(value) ?? '');
+}
+
+/**
+ * 统计当前待发送上下文的逐项构成明细（脱敏、多模态安全）
+ */
+export function analyzeContextBreakdown({
+  systemPrompt = '',
+  tools = [],
+  messages = [],
+  contextWindow = 128000,
+} = {}) {
+  let systemTokens = systemPrompt ? estimateTextTokens(systemPrompt) : 0;
+  const toolsTokens = Array.isArray(tools) && tools.length ? estimateTextTokens(JSON.stringify(tools)) : 0;
+  let skillTokens = 0;
+  let userTokens = 0;
+  let assistantTokens = 0;
+  let thinkingTokens = 0;
+  let toolCallArgsTokens = 0;
+  let toolResultTextTokens = 0;
+  let visionTokens = 0;
+  let visionFramesResident = 0;
+  let compactionSummaryTokens = 0;
+
+  for (const msg of messages || []) {
+    if (!msg || typeof msg !== 'object') continue;
+    if (msg.role === 'system') {
+      const txt = typeof msg.content === 'string' ? msg.content : extractText(msg.content);
+      systemTokens += estimateTextTokens(txt);
+      continue;
+    }
+    if (msg.role === 'user') {
+      const txt = typeof msg.content === 'string' ? msg.content : extractText(msg.content);
+      const tok = estimateTextTokens(txt);
+      if (txt.startsWith('【钱塘化韵任务状态锚点')) {
+        compactionSummaryTokens += tok;
+      } else {
+        userTokens += tok;
+      }
+      if (Array.isArray(msg.content)) {
+        for (const b of msg.content) {
+          if (b?.type === 'image') {
+            visionFramesResident++;
+            visionTokens += ESTIMATED_IMAGE_TOKENS;
+          }
+        }
+      }
+      continue;
+    }
+    if (msg.role === 'assistant') {
+      const blocks = Array.isArray(msg.content) ? msg.content : [];
+      for (const b of blocks) {
+        if (!b) continue;
+        if (b.type === 'text') assistantTokens += estimateTextTokens(b.text || '');
+        else if (b.type === 'thinking') thinkingTokens += estimateTextTokens(b.thinking || '');
+        else if (b.type === 'toolCall') {
+          toolCallArgsTokens += estimateTextTokens(b.name || '') + estimateTextTokens(JSON.stringify(b.arguments || {})) + 8;
+        }
+      }
+      continue;
+    }
+    if (msg.role === 'toolResult') {
+      const blocks = Array.isArray(msg.content) ? msg.content : [];
+      const txt = extractText(blocks);
+      const tok = estimateTextTokens(txt);
+      if (msg.toolName === 'load_skill') {
+        skillTokens += tok;
+      } else {
+        toolResultTextTokens += tok;
+      }
+      for (const b of blocks) {
+        if (b?.type === 'image') {
+          visionFramesResident++;
+          visionTokens += ESTIMATED_IMAGE_TOKENS;
+        }
+      }
+    }
+  }
+
+  // 注意：未回放的 thinking 不计入上游实际发送上下文占用
+  const totalEstimatedTokens =
+    systemTokens +
+    toolsTokens +
+    skillTokens +
+    userTokens +
+    assistantTokens +
+    toolCallArgsTokens +
+    toolResultTextTokens +
+    visionTokens +
+    compactionSummaryTokens;
+
+  const win = Math.max(4096, Number(contextWindow) || 128000);
+  const utilizationPct = Math.min(100, Math.round((totalEstimatedTokens / win) * 1000) / 10);
+
+  return {
+    systemTokens,
+    toolsTokens,
+    toolCount: Array.isArray(tools) ? tools.length : 0,
+    skillTokens,
+    userTokens,
+    assistantTokens,
+    thinkingTokens,
+    toolCallArgsTokens,
+    toolResultTextTokens,
+    visionTokens,
+    visionFramesResident,
+    compactionSummaryTokens,
+    totalEstimatedTokens,
+    modelContextWindow: win,
+    utilizationPct,
+  };
 }
 
 export function extractChemicalFacts(text, max = 16) {
@@ -86,13 +244,14 @@ export function createDomainContextState({
   const keyChemicalFacts = new Set(extractChemicalFacts(originalGoal, 16));
   const completedSteps = [];
   const pendingItems = [];
+  const compactionEvents = [];
   let currentDocVersion = docVersion;
   let currentBlockCount = blockCount;
   let docChangeCount = 0;
 
   function addFacts(text) {
     for (const f of extractChemicalFacts(text, 12)) {
-      if (keyChemicalFacts.size < 28) keyChemicalFacts.add(f);
+      if (keyChemicalFacts.size < 36) keyChemicalFacts.add(f);
     }
   }
 
@@ -105,6 +264,12 @@ export function createDomainContextState({
     },
     get docChangeCount() {
       return docChangeCount;
+    },
+    get compactionEvents() {
+      return compactionEvents.slice();
+    },
+    recordCompactionEvent(evt) {
+      if (evt) compactionEvents.push({ ...evt, at: Date.now() });
     },
     updateDocSnapshot({ version, blockCount: nextCount, changeCount }) {
       if (Number.isInteger(version)) currentDocVersion = version;
@@ -124,7 +289,10 @@ export function createDomainContextState({
       if (name === 'load_skill' && args?.id) {
         loadedSkills.set(args.id, summarizeSkillRules(args.id, typeof result === 'string' ? result : JSON.stringify(result)));
         completedSteps.push(`已加载规范 ${args.id}`);
-      } else if ((name === 'read_material' || name === 'get_material_info' || name === 'inspect_material_visual') && result?.material?.id || args?.materialId) {
+      } else if (
+        (name === 'read_material' || name === 'get_material_info' || name === 'inspect_material_visual') &&
+        (result?.material?.id || result?.materialId || args?.materialId)
+      ) {
         const mid = result?.material?.id || result?.materialId || args?.materialId;
         const mname = result?.material?.name || result?.name || mid;
         if (!accessedResources.has(mid)) {
@@ -133,11 +301,19 @@ export function createDomainContextState({
         const rec = accessedResources.get(mid);
         if (mname && rec.name === mid) rec.name = mname;
         if (Number.isInteger(args?.page)) rec.pages.add(args.page);
-        for (const p of result?.pages || []) {
-          if (Number.isInteger(p?.page)) rec.pages.add(p.page);
-          if (p?.text) addFacts(p.text.slice(0, 1200));
+        if (Number.isInteger(result?.page)) rec.pages.add(result.page);
+        if (Array.isArray(result?.pages)) {
+          for (const p of result.pages) {
+            if (Number.isInteger(p?.page)) rec.pages.add(p.page);
+            if (p?.text) addFacts(p.text.slice(0, 1200));
+          }
         }
         if (typeof result?.text === 'string') addFacts(result.text.slice(0, 1200));
+        if (name === 'inspect_material_visual' && result?.attached) {
+          completedSteps.push(`已视觉读取 ${mname}${result.page ? ` 第${result.page}页` : ''}`);
+        }
+      } else if (name === 'import_material_to_draft') {
+        completedSteps.push(`已导入资料至画布（共 ${Number(result?.pages || 0)} 页）`);
       } else if (name === 'cite_material' && result?.citation) {
         const c = result.citation;
         if (c.excerpt) addFacts(c.excerpt);
@@ -175,8 +351,8 @@ export function createDomainContextState({
           name: r.name,
           pages: [...r.pages].sort((a, b) => a - b),
         })),
-        keyChemicalFacts: [...keyChemicalFacts].slice(0, 24),
-        completedSteps: completedSteps.slice(-16),
+        keyChemicalFacts: [...keyChemicalFacts].slice(0, 28),
+        completedSteps: completedSteps.slice(-24),
         pendingItems: pendingItems.slice(-8),
         updatedAt: Date.now(),
         ...extra,
@@ -213,18 +389,50 @@ export function createDomainContextState({
   };
 }
 
+function stableArgsKey(name, args) {
+  if (!args || typeof args !== 'object') return `${name}:{}`;
+  const sorted = Object.keys(args)
+    .sort()
+    .reduce((acc, k) => {
+      acc[k] = args[k];
+      return acc;
+    }, {});
+  return `${name}:${JSON.stringify(sorted)}`;
+}
+
 /**
- * 面向钱塘化韵的领域上下文压缩器（供 Pi transformContext 调用）
+ * 面向钱塘化韵的四层领域上下文预算压缩器（供 Pi transformContext 调用）
  */
 export function compactDomainContext(
   messages,
   state = null,
-  { isReadOnly = null, maxTokens = 128000, maxVisionFrames = 2 } = {},
+  {
+    isReadOnly = null,
+    contextWindow = null,
+    maxTokens = null, // 兼容旧参数名
+    maxVisionFrames = 2,
+    systemPrompt = '',
+    tools = [],
+    step = 0,
+  } = {},
 ) {
   if (!Array.isArray(messages) || !messages.length) return messages;
-  let out = messages.slice();
+  const effectiveWindow = Math.max(1024, Number(contextWindow ?? maxTokens) || 128000);
+  const reserveOutput = Math.min(16384, Math.max(256, Math.floor(effectiveWindow * 0.15)));
+  const targetInputBudget = Math.max(512, Math.floor((effectiveWindow - reserveOutput) * 0.72));
 
-  // 第 1 层：控制上下文中留存的视觉图像帧数量（保留最新 maxVisionFrames 帧，折叠更早的视觉帧）
+  const beforeTokens =
+    estimateTextTokens(systemPrompt) +
+    (tools.length ? estimateTextTokens(JSON.stringify(tools)) : 0) +
+    estimateTokens(messages);
+
+  let out = messages.slice();
+  let evictedVisionFrames = 0;
+  let deduplicatedReads = 0;
+  let foldedToolResults = 0;
+  let droppedMessages = 0;
+
+  // Tier 1：视觉帧滚动释放（常驻最新 maxVisionFrames 帧，更早视觉帧释放为结构化元信息指针）
   const imageMsgIndices = [];
   for (let i = 0; i < out.length; i++) {
     if (out[i]?.role === 'toolResult' && Array.isArray(out[i].content) && out[i].content.some((c) => c.type === 'image')) {
@@ -235,20 +443,68 @@ export function compactDomainContext(
     const dropSet = new Set(imageMsgIndices.slice(0, imageMsgIndices.length - maxVisionFrames));
     out = out.map((m, idx) => {
       if (!dropSet.has(idx)) return m;
+      evictedVisionFrames++;
       const textOnly = extractText(m.content);
+      let meta = {};
+      try { meta = JSON.parse(textOnly); } catch {}
+      const stub = {
+        evictedVisionFrame: true,
+        materialId: meta.materialId || meta.assetId || undefined,
+        name: meta.name || undefined,
+        page: meta.page || undefined,
+        note: '该页视觉图像已完成前轮读取并滚动释放以节省上下文窗口；如需再次核对画面可重新调用 inspect_material_visual。',
+      };
+      return {
+        ...m,
+        content: [{ type: 'text', text: JSON.stringify(stub) }],
+      };
+    });
+  }
+
+  // Tier 2：重复大体积只读工具去重（当较新同参数读取覆盖了较早的同参数大体积副本，且中间未因小体积前后比对所需时折叠旧副本）
+  if (typeof isReadOnly === 'function') {
+    const callKeyById = new Map();
+    for (const m of out) {
+      if (m?.role === 'assistant' && Array.isArray(m.content)) {
+        for (const b of m.content) {
+          if (b?.type === 'toolCall' && b.id && isReadOnly(b.name)) {
+            callKeyById.set(b.id, stableArgsKey(b.name, b.arguments));
+          }
+        }
+      }
+    }
+    const latestIdxByKey = new Map();
+    for (let i = 0; i < out.length; i++) {
+      const m = out[i];
+      if (m?.role === 'toolResult' && !m.isError) {
+        const key = callKeyById.get(m.toolCallId);
+        if (key) latestIdxByKey.set(key, i);
+      }
+    }
+    out = out.map((m, idx) => {
+      if (m?.role !== 'toolResult' || m.isError) return m;
+      const key = callKeyById.get(m.toolCallId);
+      if (!key || latestIdxByKey.get(key) === idx) return m;
+      const txt = extractText(m.content);
+      if (txt.length <= 1500) return m;
+      deduplicatedReads++;
       return {
         ...m,
         content: [
           {
             type: 'text',
-            text: `${textOnly}\n[早期视觉帧已自动折叠以控制多模态上下文成本，如需再次核对画面可重新调用 inspect_material_visual]`,
+            text: JSON.stringify({
+              deduplicated: true,
+              tool: m.toolName,
+              note: '已由后续同参数读取结果覆盖，旧副本已自动去重。',
+            }),
           },
         ],
       };
     });
   }
 
-  // 第 2 层：折叠早于最近 2 个助手轮次的大体积只读工具结果，同时保留关键资料 ID、页码与化学式线索
+  // Tier 3：折叠早于最近 2 个助手轮次的大体积只读工具结果（保留关键元数据与化学式）
   const assistantIndices = [];
   for (let i = 0; i < out.length; i++) {
     if (out[i]?.role === 'assistant') assistantIndices.push(i);
@@ -260,7 +516,8 @@ export function compactDomainContext(
       if (!isReadOnly(m.toolName)) return m;
       const text = extractText(m.content);
       const hasImages = Array.isArray(m.content) && m.content.some((b) => b.type === 'image');
-      if (!hasImages && text.length <= 2400) return m;
+      if (hasImages || text.length <= 1800) return m;
+      foldedToolResults++;
       const chemFacts = extractChemicalFacts(text, 8);
       let metaHint = {};
       try {
@@ -289,50 +546,123 @@ export function compactDomainContext(
     });
   }
 
-  // 第 3 层：当估算 Token 超过预算 80% 时，裁剪最早的历史轮次并注入领域任务检查点锚点
-  const budget = Math.max(512, Math.floor(maxTokens * 0.8));
-  if (estimateTokens(out) <= budget) return out;
+  // Tier 4：基于真实单次模型上下文窗口（扣除输出/推理空间）动态裁剪并保留 7 项领域不变量锚点
+  const fixedOverhead =
+    estimateTextTokens(systemPrompt) +
+    (tools.length ? estimateTextTokens(JSON.stringify(tools)) : 0);
+  const currentTotal = fixedOverhead + estimateTokens(out);
 
-  let lastUserIdx = -1;
-  for (let i = out.length - 1; i >= 0; i--) {
-    if (out[i]?.role === 'user') {
-      lastUserIdx = i;
-      break;
-    }
-  }
-  if (lastUserIdx <= 0) return out;
-
-  const systems = out.filter((m) => m?.role === 'system');
-  const currentTurn = out.slice(lastUserIdx);
-  const earlier = out.slice(0, lastUserIdx).filter((m) => m?.role !== 'system');
-
-  const checkpointMsg = state
-    ? {
-        role: 'user',
-        content: state.formatCheckpointBlock(),
-        timestamp: Date.now(),
+  if (currentTotal > targetInputBudget) {
+    let lastUserIdx = -1;
+    for (let i = out.length - 1; i >= 0; i--) {
+      if (out[i]?.role === 'user' && !(typeof out[i].content === 'string' && out[i].content.startsWith('【钱塘化韵任务状态锚点'))) {
+        lastUserIdx = i;
+        break;
       }
-    : null;
+    }
 
-  let used = estimateTokens(systems) + estimateTokens(currentTurn) + (checkpointMsg ? estimateTokens(checkpointMsg) : 0);
-  const keptEarlier = [];
-  for (let i = earlier.length - 1; i >= 0; i--) {
-    const cost = estimateTokens(earlier[i]);
-    if (used + cost <= budget) {
-      keptEarlier.unshift(earlier[i]);
-      used += cost;
-    } else {
-      break;
+    const systems = out.filter((m) => m?.role === 'system');
+    const checkpointMsg = state
+      ? {
+          role: 'user',
+          content: state.formatCheckpointBlock(),
+          timestamp: Date.now(),
+        }
+      : null;
+
+    if (lastUserIdx > 0) {
+      const currentTurn = out.slice(lastUserIdx);
+      const earlier = out.slice(0, lastUserIdx).filter((m) => m?.role !== 'system');
+      let used =
+        fixedOverhead +
+        estimateTokens(systems) +
+        estimateTokens(currentTurn) +
+        (checkpointMsg ? estimateTokens(checkpointMsg) : 0);
+      const keptEarlier = [];
+      for (let i = earlier.length - 1; i >= 0; i--) {
+        const cost = estimateMessageTokens(earlier[i]);
+        if (used + cost <= targetInputBudget) {
+          keptEarlier.unshift(earlier[i]);
+          used += cost;
+        } else {
+          break;
+        }
+      }
+      droppedMessages += earlier.length - keptEarlier.length;
+      out = [
+        ...systems,
+        ...(droppedMessages > 0 && checkpointMsg ? [checkpointMsg] : []),
+        ...keptEarlier,
+        ...currentTurn,
+      ];
+    }
+
+    // 若单个超长任务（如 20 页/40 页连续读取）内当前轮次本身已超单次预算，则按助手+工具组从早到晚折叠中间轮次，始终保留首条用户目标 + 检查点锚点 + 最近 2 个完整交互组
+    if (fixedOverhead + estimateTokens(out) > targetInputBudget) {
+      const sysList = out.filter((m) => m?.role === 'system');
+      const nonSys = out.filter((m) => m?.role !== 'system');
+      // 按 (assistant + 紧随 toolResult) 或独立 user 分组，确保不破坏 tool_call / toolResult 配对
+      const groups = [];
+      let idx = 0;
+      while (idx < nonSys.length) {
+        const m = nonSys[idx];
+        if (m?.role === 'assistant') {
+          const g = [m];
+          idx++;
+          while (idx < nonSys.length && nonSys[idx]?.role === 'toolResult') {
+            g.push(nonSys[idx++]);
+          }
+          groups.push(g);
+        } else {
+          groups.push([m]);
+          idx++;
+        }
+      }
+      if (groups.length > 4) {
+        const tailKeep = groups.slice(-2);
+        const headUser = groups.find((g) => g[0]?.role === 'user' && !(typeof g[0].content === 'string' && g[0].content.startsWith('【钱塘化韵任务状态锚点')));
+        const middle = groups.slice(0, -2).filter((g) => g !== headUser);
+        const keptMid = [];
+        let used =
+          fixedOverhead +
+          estimateTokens(sysList) +
+          (headUser ? estimateTokens(headUser) : 0) +
+          (checkpointMsg ? estimateTokens(checkpointMsg) : 0) +
+          estimateTokens(tailKeep.flat());
+        for (let i = middle.length - 1; i >= 0; i--) {
+          const cost = estimateTokens(middle[i]);
+          if (used + cost <= targetInputBudget) {
+            keptMid.unshift(middle[i]);
+            used += cost;
+          } else {
+            droppedMessages += middle[i].length;
+          }
+        }
+        out = [
+          ...sysList,
+          ...(headUser || []),
+          ...(checkpointMsg ? [checkpointMsg] : []),
+          ...keptMid.flat(),
+          ...tailKeep.flat(),
+        ];
+      }
     }
   }
 
-  const droppedCount = earlier.length - keptEarlier.length;
-  return [
-    ...systems,
-    ...(droppedCount > 0 && checkpointMsg ? [checkpointMsg] : []),
-    ...keptEarlier,
-    ...currentTurn,
-  ];
+  const afterTokens = fixedOverhead + estimateTokens(out);
+  if (evictedVisionFrames || deduplicatedReads || foldedToolResults || droppedMessages) {
+    state?.recordCompactionEvent?.({
+      step,
+      beforeTokens,
+      afterTokens,
+      evictedVisionFrames,
+      deduplicatedReads,
+      foldedToolResults,
+      droppedMessages,
+    });
+  }
+
+  return out;
 }
 
 /**

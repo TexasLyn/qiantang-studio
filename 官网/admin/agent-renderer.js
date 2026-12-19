@@ -225,19 +225,51 @@ function renderTurnDebug(turn) {
   const m = d.model || {};
   const u = d.usage || turn.usage || {};
   const ctx = d.contextSources || {};
+  const cm = d.contextMetrics || {};
+  const bd = cm.lastBreakdown || null;
+  const win = cm.modelContextWindow || m.contextWindow || u.context_window || m.capabilities?.context || 128000;
+  const peakCtx = cm.peakContextTokens || u.peak_context_tokens || bd?.totalEstimatedTokens || 0;
+  const lastCtx = cm.lastRequestPromptTokens || u.last_context_tokens || bd?.totalEstimatedTokens || 0;
+  const peakPct = win ? Math.min(100, Math.round((peakCtx / win) * 1000) / 10) : 0;
+
   const capBadges = [
     m.transport || '',
     m.vision ? '视觉开启' : '纯文本',
     m.capabilities?.reasoning ? '推理模型' : '',
-    m.capabilities?.context ? `${Math.round(m.capabilities.context / 1000)}K 上下文` : ''
+    `${Math.round(win / 1000)}K 窗口`
   ].filter(Boolean).join(' · ');
-  const tokenLine = [
-    `输入 ${fmtNum(u.prompt_tokens || 0)}`,
-    `输出 ${fmtNum(u.completion_tokens || 0)}`,
-    `合计 ${fmtNum(u.total_tokens || 0)}${u.estimated ? ' (估)' : ''}`,
+
+  const singleCtxLine = [
+    `当前 ${fmtNum(lastCtx)}`,
+    `峰值 ${fmtNum(peakCtx)} / ${fmtNum(win)} (${peakPct}%)`,
+    bd ? `驻留视觉帧 ${bd.visionFramesResident}` : ''
+  ].filter(Boolean).join(' · ');
+
+  const cumulativeLine = [
+    `累计输入 ${fmtNum(u.prompt_tokens || 0)}`,
+    `累计输出 ${fmtNum(u.completion_tokens || 0)}`,
+    `任务合计 ${fmtNum(u.total_tokens || 0)}${u.estimated ? ' (估)' : ''}`,
     u.cache_read_tokens ? `缓存命中 ${fmtNum(u.cache_read_tokens)}` : '',
     u.reasoning_tokens ? `推理 ${fmtNum(u.reasoning_tokens)}` : ''
   ].filter(Boolean).join(' · ');
+
+  const breakdownHtml = bd
+    ? `<div class="ag-dbg-row"><span>上下文构成</span><b>` +
+      `系统 ${fmtNum(bd.systemTokens)} · 工具(${bd.toolCount}) ${fmtNum(bd.toolsTokens)} · Skill ${fmtNum(bd.skillTokens)} · 对话 ${fmtNum(bd.userTokens + bd.assistantTokens)} · 工具结果 ${fmtNum(bd.toolResultTextTokens + bd.toolCallArgsTokens)} · 视觉(${bd.visionFramesResident}帧) ${fmtNum(bd.visionTokens)}` +
+      (bd.compactionSummaryTokens ? ` · 摘要 ${fmtNum(bd.compactionSummaryTokens)}` : '') +
+      `</b></div>`
+    : '';
+
+  const compEvents = cm.compactionEvents || [];
+  const compHtml = compEvents.length
+    ? `<div class="ag-dbg-row"><span>压缩记录</span><b>共触发 ${compEvents.length} 次：` +
+      tx(compEvents.slice(-3).map(e =>
+        `第${e.step || '?'}步 ${fmtNum(e.beforeTokens)}→${fmtNum(e.afterTokens)}` +
+        [e.evictedVisionFrames ? `释放视觉${e.evictedVisionFrames}帧` : '', e.deduplicatedReads ? `去重${e.deduplicatedReads}` : '', e.foldedToolResults ? `折叠${e.foldedToolResults}` : '', e.droppedMessages ? `裁剪${e.droppedMessages}条` : ''].filter(Boolean).join('/')
+      ).join('；')) +
+      `</b></div>`
+    : `<div class="ag-dbg-row"><span>压缩记录</span><b>未触发（当前占用未达压缩阈值）</b></div>`;
+
   const skillsLine = d.skillsLoaded?.length ? d.skillsLoaded.join(', ') : '无（默认通用规范）';
   const ctxLine = [
     `文档 v${ctx.draftVersion ?? '-'} (${ctx.blockCount ?? 0} 组件)`,
@@ -260,7 +292,10 @@ function renderTurnDebug(turn) {
     `<summary>调试详情 · ${tx(m.provider || '-')} / ${tx(m.modelId || '-')} · ${(d.toolCalls || []).length} 次工具调用${d.elapsedMs ? ` · ${d.elapsedMs}ms` : ''}</summary>` +
     `<div class="ag-dbg-body">` +
       `<div class="ag-dbg-row"><span>模型与能力</span><b>${tx(m.modelId || '-')}（${tx(capBadges)}）</b></div>` +
-      `<div class="ag-dbg-row"><span>Token 用量</span><b>${tx(tokenLine)}</b></div>` +
+      `<div class="ag-dbg-row"><span>单次上下文</span><b>${tx(singleCtxLine)}</b></div>` +
+      breakdownHtml +
+      compHtml +
+      `<div class="ag-dbg-row"><span>任务累计</span><b>${tx(cumulativeLine)}</b></div>` +
       `<div class="ag-dbg-row"><span>加载 Skill</span><b>${tx(skillsLine)}</b></div>` +
       `<div class="ag-dbg-row"><span>上下文来源</span><b>${tx(ctxLine)}</b></div>` +
       deniedHtml +
@@ -276,8 +311,13 @@ function renderTurnFooter(turn) {
   if (turn.status === 'running' || turn.status === 'waiting') return '';
   const parts = [];
   if (turn.stepCount) parts.push(`${turn.stepCount} 轮推理`);
+  const peakCtx = turn.usage?.peak_context_tokens || turn.debug?.contextMetrics?.peakContextTokens || 0;
+  const ctxWin = turn.usage?.context_window || turn.debug?.contextMetrics?.modelContextWindow || 0;
+  if (peakCtx && ctxWin) {
+    parts.push(`峰值上下文 ${fmtNum(peakCtx)}/${Math.round(ctxWin / 1000)}K`);
+  }
   if (turn.usage?.total_tokens) {
-    parts.push(`${fmtNum(turn.usage.total_tokens)} Token${turn.usage.estimated ? ' (估)' : ''}`);
+    parts.push(`累计 ${fmtNum(turn.usage.total_tokens)} Token${turn.usage.estimated ? ' (估)' : ''}`);
   }
   if (turn.usage?.cache_read_tokens) {
     parts.push(`缓存 ${fmtNum(turn.usage.cache_read_tokens)}`);

@@ -62,7 +62,7 @@ const interactionField={
 }
 
 const specs={
-  get_document:['按组件 ID 读取正文和样式，默认返回无损富文本标记（保留加粗/颜色/上下标）；传 format="runs" 可获取结构化富文本片段与纯文本偏移。省略 id 返回文章元数据与分页组件。',{id:str,offset:index,format:{type:'string',enum:['markup','runs','plain']}}],
+  get_document:['按组件 id 或 ids 数组批量读取正文和样式（优先用 ids 一次读取多个目标块以节省轮次），默认返回无损富文本标记；format="runs" 返回结构化片段与偏移。省略 id/ids 返回文章元数据与分页组件。',{id:str,ids:{type:'array',items:str,maxItems:12},offset:index,format:{type:'string',enum:['markup','runs','plain']}}],
   get_outline:['当前组件顺序、类型、ID、角色和页数'],
   get_selection:['当前所选组件及选中文字'],
   list_components:['发现可用品牌组件'],
@@ -139,7 +139,7 @@ export function selectInitialTools({doc=null,materials=[],attachedFile=null}={})
   const activeGroups=['core','advanced_editor']
   const hasGallery=Array.isArray(doc?.blocks)&&doc.blocks.some(b=>b.type==='gallery'||b.type==='image')
   if(doc?.exam||attachedFile||hasGallery)activeGroups.push('exam_media')
-  if((Array.isArray(materials)&&materials.length>0)||doc?.exam)activeGroups.push('materials')
+  if(Array.isArray(materials)&&materials.length>0)activeGroups.push('materials')
   const names=new Set()
   for(const g of activeGroups){
     for(const n of TOOL_GROUPS[g]?.tools||[])names.add(n)
@@ -152,7 +152,7 @@ export function selectInitialTools({doc=null,materials=[],attachedFile=null}={})
 }
 
 export function resolveDiscoveredTools({group='all',query=''}={}){
-  const q=String(query||'').trim().toLowerCase()
+  const tokens=String(query||'').trim().toLowerCase().split(/[\s,，、;；|]+/).filter(Boolean)
   const targetNames=new Set()
   if(group&&group!=='all'&&TOOL_GROUPS[group]){
     for(const n of TOOL_GROUPS[group].tools)targetNames.add(n)
@@ -163,7 +163,8 @@ export function resolveDiscoveredTools({group='all',query=''}={}){
   for(const n of targetNames){
     const spec=toolsByName.get(n)
     if(!spec)continue
-    if(!q||n.toLowerCase().includes(q)||spec.function.description.toLowerCase().includes(q)){
+    const nl=n.toLowerCase(), dl=spec.function.description.toLowerCase()
+    if(!tokens.length||tokens.some(tk=>nl.includes(tk)||dl.includes(tk))){
       matched.push(spec)
     }
   }
@@ -266,7 +267,8 @@ export function createSession({
   const accessedMaterials=new Map() // materialId -> { material, pagesRead: Set }
   const citations=[]
   let visionFramesCount=0
-  const MAX_VISION_FRAMES_PER_TURN=6
+  // 活跃视觉帧由 context-manager 滚动窗口常驻控制在 <=2 帧；此处仅保留高安全阈值防止死循环，不再以 6 帧硬锁阻断 8/20/40 页扫描卷读取
+  const MAX_VISION_READS_PER_TURN=60
   const scopeCtx=()=>({draftId,threadId})
 
   const gateway=createPermissionGateway({
@@ -317,8 +319,17 @@ export function createSession({
       case 'load_skill':return loadSkill(id,signal)
       case 'get_document':{
         const fmt=args.format||'markup'
-        const blocks=id?doc.blocks.filter(b=>b.id===id):doc.blocks.slice(offset,offset+6)
-        if(id&&!blocks.length)throw Error('组件不存在')
+        let blocks
+        if(Array.isArray(args.ids)&&args.ids.length){
+          const wanted=new Set(args.ids)
+          blocks=doc.blocks.filter(b=>wanted.has(b.id))
+          if(!blocks.length)throw Error('所指定的组件均不存在')
+        }else if(id){
+          blocks=doc.blocks.filter(b=>b.id===id)
+          if(!blocks.length)throw Error('组件不存在')
+        }else{
+          blocks=doc.blocks.slice(offset,offset+6)
+        }
         return {version,meta:doc.meta,exam:doc.exam,hasLink:!!doc.link,total:doc.blocks.length,format:fmt,blocks:blocks.map(b=>readBlock(b,fmt))}
       }
       case 'list_assets':{
@@ -415,8 +426,8 @@ export function createSession({
               message:'当前模型未开启或不支持视觉输入，无法直接查看画布图像（实验装置图、有机物结构式、复杂化学式或扫描件）。禁止猜测图像内容，请向用户说明能力限制或建议在模型设置中开启视觉模型。'
             }
           }
-          if(visionFramesCount>=MAX_VISION_FRAMES_PER_TURN){
-            return {supported:false,error:`本轮视觉图像读取已达上限（${MAX_VISION_FRAMES_PER_TURN} 帧），请先基于已读图像完成分析。`}
+          if(visionFramesCount>=MAX_VISION_READS_PER_TURN){
+            return {supported:false,error:`本轮视觉读取调用次数已达安全上限（${MAX_VISION_READS_PER_TURN} 次），请先整理阶段结果后再继续。`}
           }
           const rendered=await renderImageSourceForVision(srcOf(hit.it),1280,signal)
           guard()
@@ -458,8 +469,8 @@ export function createSession({
             message:'当前模型未开启或不支持视觉输入，无法直接查看图像/PDF视觉页面（实验装置图、有机物结构式、复杂化学式或扫描件）。禁止猜测图像内容，请向用户说明能力限制或建议切换视觉模型。'
           }
         }
-        if(visionFramesCount>=MAX_VISION_FRAMES_PER_TURN){
-          return {supported:false,error:`本轮视觉图像读取已达上限（${MAX_VISION_FRAMES_PER_TURN} 帧），请先基于已读图像完成分析。`}
+        if(visionFramesCount>=MAX_VISION_READS_PER_TURN){
+          return {supported:false,error:`本轮视觉读取调用次数已达安全上限（${MAX_VISION_READS_PER_TURN} 次），请先整理阶段结果后再继续。`}
         }
         const rendered=mat.ext==='pdf'
           ?await renderMaterialPdfPage(mat.fileKey,page,1280,signal)

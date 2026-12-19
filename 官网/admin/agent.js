@@ -502,16 +502,18 @@ export function createAgent(api) {
       .replace(/Bearer\s+[A-Za-z0-9._\-+/=]{6,}/gi, 'Bearer [REDACTED]')
       .replace(/data:[^;\s]+;base64,[A-Za-z0-9+/=]{20,}/gi, '[BASE64_OMITTED]')
       .slice(0, 400);
-    const buildDebugSnapshot = (taskObj, errMsg = '') => ({
+    const buildDebugSnapshot = (taskObj, errMsg = '', contextMetrics = null) => ({
       model: {
         provider: sessionConfig.provider,
         modelId: modelOf(api) || sessionConfig.selectedModel || sessionConfig.model || '',
         transport: (sessionConfig.provider === 'magpie' || sessionConfig.provider === 'newapi') ? 'streamProxy (pi-ai)' : 'direct',
         vision: !!sessionConfig.vision,
         budget: sessionConfig.budget || 128000,
+        contextWindow: contextMetrics?.modelContextWindow || sessionConfig.capabilities?.context || sessionConfig.budget || 128000,
         capabilities: sessionConfig.capabilities || null
       },
       usage: turn.usage || null,
+      contextMetrics: contextMetrics || null,
       elapsedMs: Math.max(0, Date.now() - turn.startedAt),
       skillsLoaded: [...loadedSkills],
       contextSources: {
@@ -711,6 +713,9 @@ export function createAgent(api) {
       });
 
       // 渐进式上下文：只提供资料轻量元数据目录与 @ 显式引用，绝不注入全文
+      if (turnRefs.some(r => r.kind === 'material') && !cachedMaterials.length) {
+        try { await refreshMaterials(); } catch {}
+      }
       const matById = new Map(cachedMaterials.map(m => [m.id, m]));
       const resourceIndex = cachedMaterials.slice(0, 20).map(m => ({
         id: m.id,
@@ -731,7 +736,7 @@ export function createAgent(api) {
 
       const { activeTools, dormantGroups } = selectInitialTools({
         doc: base,
-        materials: cachedMaterials,
+        materials: cachedMaterials.length ? cachedMaterials : refMats,
         attachedFile
       });
 
@@ -779,9 +784,15 @@ export function createAgent(api) {
           onEvent(ev);
         },
         isReadOnly: name => READ_ONLY_TOOLS.has(name),
+        contextWindow: (() => {
+          const modelCtx = Number(sessionConfig.capabilities?.context || 0);
+          const cap = Number(sessionConfig.budget || 0);
+          if (modelCtx > 0 && cap > 0) return Math.min(modelCtx, cap);
+          return modelCtx || cap || 128000;
+        })(),
         maxTokens: sessionConfig.budget || 128000,
-        maxSteps: 16,
-        timeoutMs: 240000,
+        maxSteps: 28,
+        timeoutMs: 360000,
         beforeToolCall: async ({ toolCall, pauseTimeout, resumeTimeout }) => {
           assertCurrent();
           if (!MUTATING_TOOLS.has(toolCall.name)) return undefined;
@@ -902,7 +913,7 @@ export function createAgent(api) {
       ].slice(-16);
       currentThread.provider = prov;
       turn.usage = result.usage;
-      turn.debug = buildDebugSnapshot(task);
+      turn.debug = buildDebugSnapshot(task, '', result.contextMetrics);
       turn.checkpoint = contextState.toCheckpoint({ stage: 'completed' });
       turn.status = 'completed';
       turn.finishedAt = Date.now();
@@ -928,7 +939,10 @@ export function createAgent(api) {
       turn.error = signal.aborted
         ? '任务已取消，未提交修改。'
         : (e?.message || '任务执行异常');
-      turn.debug = buildDebugSnapshot(null, turn.error);
+      turn.debug = buildDebugSnapshot(null, turn.error, {
+        modelContextWindow: sessionConfig.capabilities?.context || sessionConfig.budget || 128000,
+        compactionEvents: contextState.compactionEvents
+      });
       turn.checkpoint = contextState.toCheckpoint({
         stage: signal.aborted ? 'aborted' : 'error',
         error: turn.error

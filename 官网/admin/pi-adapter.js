@@ -16,7 +16,7 @@ import {
   getCurrentSystemMessage,
   getCurrentTools,
 } from '../vendor/pi-agent-core.js';
-import { compactDomainContext } from './context-manager.js';
+import { compactDomainContext, analyzeContextBreakdown, estimateTokens } from './context-manager.js';
 
 const TOOL_RESULT_LIMIT = 6000;
 const MAX_CALLS_PER_STEP = 48;
@@ -27,10 +27,7 @@ function errorText(error) {
 }
 
 export function tokenEstimate(value) {
-  const text = typeof value === 'string' ? value : (JSON.stringify(value) ?? '');
-  let units = 0;
-  for (const ch of text) units += (ch.codePointAt(0) > 127 ? 4 : 1);
-  return Math.max(1, Math.ceil(units / 4));
+  return estimateTokens(value);
 }
 
 function truncateToolText(text, limit = TOOL_RESULT_LIMIT) {
@@ -539,8 +536,8 @@ export function createServerProxyStreamFn({ proxyUrl, onStepStart } = {}) {
 /**
  * 折叠较早轮次中的大体积只读工具返回，保留最近 2 个助手轮次与当前用户任务
  */
-export function compactPiMessages(messages, isReadOnly, maxTokens = 128000, contextState = null) {
-  return compactDomainContext(messages, contextState, { isReadOnly, maxTokens });
+export function compactPiMessages(messages, isReadOnly, contextWindow = 128000, contextState = null, extra = {}) {
+  return compactDomainContext(messages, contextState, { isReadOnly, contextWindow, ...extra });
 }
 
 /**
@@ -597,8 +594,10 @@ export async function runPiAgent({
   onEvent = () => {},
   isReadOnly = null,
   beforeToolCall = null,
-  maxSteps = 16,
-  maxTokens = 128000,
+  maxSteps = 28,
+  contextWindow = null,
+  maxTokens = 128000, // 兼容旧调用方：作为单次上下文上限默认回退，绝不再作为累计消费硬锁
+  maxCumulativeTokens = null,
   timeoutMs = 240000,
   sessionId,
 }) {
@@ -608,6 +607,18 @@ export async function runPiAgent({
   if (!Number.isInteger(maxSteps) || maxSteps < 1) throw new Error('maxSteps 必须是正整数');
   if (!Number.isInteger(maxTokens) || maxTokens < 1) throw new Error('maxTokens 必须是正整数');
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error('timeoutMs 必须是正数');
+
+  // 严格区分：单次模型上下文窗口 vs 整轮累计消费安全熔断线
+  const effectiveContextWindow = Math.max(
+    4096,
+    Number(contextWindow) || Number(sessionConfig?.capabilities?.context) || maxTokens || 128000,
+  );
+  const singleRequestCap = maxTokens
+    ? Math.min(effectiveContextWindow, Math.max(4096, maxTokens))
+    : effectiveContextWindow;
+  const cumulativeSafetyFuse = Number.isInteger(maxCumulativeTokens) && maxCumulativeTokens > 0
+    ? maxCumulativeTokens
+    : Math.max(1_500_000, effectiveContextWindow * 12);
 
   const { systemPrompt, piMessages } = historyToPiMessages(messages);
   const lastMsg = piMessages.at(-1);
@@ -661,7 +672,7 @@ export async function runPiAgent({
 
   const timeoutControls = { pauseTimeout, resumeTimeout };
 
-  // Token 统计聚合（同时兼容服务端精准回报与无 usage 时的保守估算）
+  // Token 统计聚合：严格区分【整轮任务累计消耗】与【单次请求上下文窗口占用】
   const totalUsage = {
     prompt_tokens: 0,
     completion_tokens: 0,
@@ -670,6 +681,10 @@ export async function runPiAgent({
     reasoning_tokens: 0,
     estimated: false,
   };
+  let lastRequestPromptTokens = 0;
+  let peakContextTokens = 0;
+  let lastContextBreakdown = null;
+  const stepMetrics = [];
   let steps = 0;
   const executedCallIds = new Set();
   const toolTrace = [];
@@ -683,6 +698,9 @@ export async function runPiAgent({
     ...(totalUsage.cache_read_tokens ? { cache_read_tokens: totalUsage.cache_read_tokens } : {}),
     ...(totalUsage.reasoning_tokens ? { reasoning_tokens: totalUsage.reasoning_tokens } : {}),
     ...(totalUsage.estimated ? { estimated: true } : {}),
+    last_context_tokens: lastRequestPromptTokens,
+    peak_context_tokens: peakContextTokens,
+    context_window: effectiveContextWindow,
   });
 
   // 适配钱塘 Tool Registry -> Pi AgentTool（支持 discover_tools 运行时动态挂载新工具组）
@@ -797,8 +815,8 @@ export async function runPiAgent({
     reasoning: false,
     input: sessionConfig?.vision ? ['text', 'image'] : ['text'],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: maxTokens,
-    maxTokens: Math.min(4096, Math.max(256, maxTokens)),
+    contextWindow: effectiveContextWindow,
+    maxTokens: Math.min(8192, Math.max(512, Math.floor(effectiveContextWindow * 0.15))),
   };
 
   const onStepStart = () => {
@@ -806,9 +824,9 @@ export async function runPiAgent({
       stepLimitHit = true;
       throw new Error(`达到最大步数 ${maxSteps}`);
     }
-    if (totalUsage.total_tokens >= maxTokens) {
+    if (totalUsage.total_tokens >= cumulativeSafetyFuse) {
       budgetLimitHit = true;
-      throw new Error('token 预算已用尽');
+      throw new Error(`累计任务消耗已触发安全熔断上限 ${cumulativeSafetyFuse}`);
     }
   };
 
@@ -825,7 +843,7 @@ export async function runPiAgent({
     },
     streamFn,
     sessionId,
-    maxTokens: Math.min(4096, Math.max(256, maxTokens)),
+    maxTokens: Math.min(8192, Math.max(512, Math.floor(effectiveContextWindow * 0.15))),
     toolExecution: 'parallel',
     prepareNextTurnWithContext: ({ context: curCtx }) => {
       if (!toolsDirty) return undefined;
@@ -842,9 +860,9 @@ export async function runPiAgent({
         stepLimitHit = true;
         throw new Error(`达到最大步数 ${maxSteps}`);
       }
-      if (totalUsage.total_tokens >= maxTokens) {
+      if (totalUsage.total_tokens >= cumulativeSafetyFuse) {
         budgetLimitHit = true;
-        throw new Error('token 预算已用尽');
+        throw new Error(`累计任务消耗已触发安全熔断上限 ${cumulativeSafetyFuse}`);
       }
       // 兼容 pi-agent-core@1.10.0 默认英文 "Tool X not found"：补充可用工具白名单帮助模型自纠
       const enriched = ctxMessages.map((m) => {
@@ -864,7 +882,23 @@ export async function runPiAgent({
           ],
         };
       });
-      return compactPiMessages(enriched, isReadOnly, maxTokens, contextState);
+      const currentToolDefs = [...activeToolMap.values()].map((t) => ({
+        name: t.name,
+        description: t.description,
+        parameters: t.parameters,
+      }));
+      const compacted = compactPiMessages(enriched, isReadOnly, singleRequestCap, contextState, {
+        systemPrompt,
+        tools: currentToolDefs,
+        step: steps + 1,
+      });
+      lastContextBreakdown = analyzeContextBreakdown({
+        systemPrompt,
+        tools: currentToolDefs,
+        messages: compacted,
+        contextWindow: effectiveContextWindow,
+      });
+      return compacted;
     },
     missingToolError: (toolCall) =>
       `未知工具 "${toolCall?.name || ''}"。当前已挂载的钱塘化韵工具：${getValidToolNames().join('、')}。请改用上述可用工具之一。`,
@@ -955,28 +989,51 @@ export async function runPiAgent({
       if (reportedTotal > 0) {
         const promptPart = (u.input || 0) + (u.cacheRead || 0) + (u.cacheWrite || 0);
         const compPart = u.output || 0;
+        lastRequestPromptTokens = promptPart;
+        if (promptPart > peakContextTokens) peakContextTokens = promptPart;
         totalUsage.prompt_tokens += promptPart;
         totalUsage.completion_tokens += compPart;
         totalUsage.total_tokens += reportedTotal;
         totalUsage.cache_read_tokens += u.cacheRead || 0;
         totalUsage.reasoning_tokens += u.reasoning || 0;
+        stepMetrics.push({
+          step: steps,
+          singlePromptTokens: promptPart,
+          singleOutputTokens: compPart,
+          cacheReadTokens: u.cacheRead || 0,
+          reasoningTokens: u.reasoning || 0,
+          estimatedContextTokens: lastContextBreakdown?.totalEstimatedTokens || 0,
+          visionFramesResident: lastContextBreakdown?.visionFramesResident || 0,
+        });
       } else {
-        const estPrompt = tokenEstimate(agent.state.messages);
+        const estPrompt = lastContextBreakdown?.totalEstimatedTokens || tokenEstimate(agent.state.messages);
         const estComp = tokenEstimate(msg.content);
+        lastRequestPromptTokens = estPrompt;
+        if (estPrompt > peakContextTokens) peakContextTokens = estPrompt;
         totalUsage.prompt_tokens += estPrompt;
         totalUsage.completion_tokens += estComp;
         totalUsage.total_tokens += estPrompt + estComp;
         totalUsage.estimated = true;
+        stepMetrics.push({
+          step: steps,
+          singlePromptTokens: estPrompt,
+          singleOutputTokens: estComp,
+          cacheReadTokens: 0,
+          reasoningTokens: 0,
+          estimatedContextTokens: estPrompt,
+          visionFramesResident: lastContextBreakdown?.visionFramesResident || 0,
+          estimated: true,
+        });
       }
-      onEvent({ type: 'usage', usage: publicUsage() });
+      onEvent({ type: 'usage', usage: publicUsage(), contextBreakdown: lastContextBreakdown });
 
       if (msg.stopReason === 'error') {
         fatalError = new Error(msg.errorMessage || '模型响应失败');
       } else if (msg.stopReason === 'length' && !msg.content?.some((c) => c.type === 'toolCall')) {
         fatalError = new Error('模型输出因长度限制被截断');
-      } else if (totalUsage.total_tokens > maxTokens) {
+      } else if (totalUsage.total_tokens > cumulativeSafetyFuse) {
         budgetLimitHit = true;
-        fatalError = new Error(`超过 token 上限 ${maxTokens}`);
+        fatalError = new Error(`累计任务消耗已触发安全熔断上限 ${cumulativeSafetyFuse}`);
         agent.abort();
       } else if (!msg.content?.some((c) => c.type === 'toolCall')) {
         finalText = extractTextFromBlocks(msg.content);
@@ -990,7 +1047,7 @@ export async function runPiAgent({
     if (timedOut) throw new Error('操作超时');
     if (signal?.aborted) throw new Error('操作已取消');
     if (stepLimitHit) throw new Error(`达到最大步数 ${maxSteps}`);
-    if (budgetLimitHit) throw new Error(`超过 token 上限 ${maxTokens}`);
+    if (budgetLimitHit) throw new Error(`累计任务消耗已触发安全熔断上限 ${cumulativeSafetyFuse}`);
     if (fatalError) throw fatalError;
     if (agent.state.errorMessage) {
       throw new Error(agent.state.errorMessage);
@@ -1009,6 +1066,15 @@ export async function runPiAgent({
       messages: agent.state.messages,
       piMessages: agent.state.messages,
       usage: publicUsage(),
+      contextMetrics: {
+        modelContextWindow: effectiveContextWindow,
+        singleRequestCap,
+        lastRequestPromptTokens,
+        peakContextTokens,
+        lastBreakdown: lastContextBreakdown,
+        compactionEvents: contextState?.compactionEvents || [],
+        stepMetrics,
+      },
       steps,
       stopReason: finalStopReason,
       toolTrace,
@@ -1017,7 +1083,7 @@ export async function runPiAgent({
     if (timedOut) throw new Error('操作超时');
     if (signal?.aborted) throw new Error('操作已取消');
     if (stepLimitHit) throw new Error(`达到最大步数 ${maxSteps}`);
-    if (budgetLimitHit) throw new Error(`超过 token 上限 ${maxTokens}`);
+    if (budgetLimitHit) throw new Error(`累计任务消耗已触发安全熔断上限 ${cumulativeSafetyFuse}`);
     const msg = errorText(err);
     if (/[\u3400-\u9fff]/.test(msg)) throw err;
     throw new Error(`Agent 运行失败：${msg}`);
