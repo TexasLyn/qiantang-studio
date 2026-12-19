@@ -620,7 +620,7 @@ export async function runPiAgent({
     ? maxCumulativeTokens
     : Math.max(1_500_000, effectiveContextWindow * 12);
 
-  const { systemPrompt, piMessages } = historyToPiMessages(messages);
+  let { systemPrompt, piMessages } = historyToPiMessages(messages);
   const lastMsg = piMessages.at(-1);
   if (!lastMsg || lastMsg.role !== 'user') {
     throw new Error('messages 中缺少当前 user 任务');
@@ -746,6 +746,16 @@ export async function runPiAgent({
                 if (agentRef?.state) agentRef.state.tools = [...activeToolMap.values()];
               }
               return added;
+            },
+            // Only the trusted session may replace the profile. Pi exposes
+            // state.systemPrompt as a getter and keeps tool deltas in messages.
+            replaceContext: (next) => {
+              const wrapped = next.tools.map(wrapSpec);
+              activeToolMap.clear();
+              for (const tool of wrapped) activeToolMap.set(tool.name, tool);
+              systemPrompt = next.systemPrompt;
+              toolsDirty = true;
+              agentRef.state.tools = wrapped;
             },
             getActiveToolNames: () => [...activeToolMap.keys()],
           });
@@ -887,7 +897,13 @@ export async function runPiAgent({
         description: t.description,
         parameters: t.parameters,
       }));
-      const compacted = compactPiMessages(enriched, isReadOnly, singleRequestCap, contextState, {
+      // Flatten tool declaration deltas to the current set. A stale declaration
+      // must not survive compaction or reappear after a document-kind switch.
+      const activeMessages = [
+        { role: 'system', content: systemPrompt, toolsAdded: currentToolDefs, timestamp: enriched[0]?.timestamp || Date.now() },
+        ...enriched.filter(m => m.role !== 'system')
+      ];
+      const compacted = compactPiMessages(activeMessages, isReadOnly, singleRequestCap, contextState, {
         systemPrompt,
         tools: currentToolDefs,
         step: steps + 1,

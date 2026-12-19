@@ -776,36 +776,40 @@ export function createAgent(api) {
         });
       const refBlocks = turnRefs.filter(r => r.kind === 'block').map(r => ({ id: r.id, label: r.label }));
 
-      const { activeTools, dormantGroups } = selectInitialTools({
-        doc: base,
-        materials: cachedMaterials.length ? cachedMaterials : refMats,
-        attachedFile
-      });
+      function profile(doc) {
+        const { activeTools, dormantGroups } = selectInitialTools({
+          doc,
+          materials: cachedMaterials.length ? cachedMaterials : refMats,
+          attachedFile
+        });
 
-      const context = {
-        title: base.meta.title,
-        exam: base.exam,
-        permissionMode: currentThread.permissionMode,
-        visionEnabled: !!sessionConfig.vision,
-        selection,
-        version,
-        outline: outline(base),
-        attachment: attachedFile ? { assetId: 'attachment', name: attachedFile.name } : null,
-        references: { materials: refMats, blocks: refBlocks },
-        resources: {
-          total: cachedMaterials.length,
-          items: resourceIndex
-        },
-        skills: skillCatalog,
-        ...(dormantGroups.length ? { dormantToolGroups: dormantGroups } : {})
-      };
+        const context = {
+          title: doc.meta.title,
+          exam: doc.exam,
+          permissionMode: currentThread.permissionMode,
+          visionEnabled: !!sessionConfig.vision,
+          selection: doc.blocks.some(b=>b.id===selection?.id) ? selection : null,
+          version,
+          outline: outline(doc),
+          attachment: attachedFile ? { assetId: 'attachment', name: attachedFile.name } : null,
+          references: { materials: refMats, blocks: refBlocks },
+          resources: {
+            total: cachedMaterials.length,
+            items: resourceIndex
+          },
+          skills: skillCatalog,
+          ...(dormantGroups.length ? { dormantToolGroups: dormantGroups } : {})
+        };
 
-      const systemParts = [CORE_SYSTEM_PROMPT];
-      if (explicitSkillText) systemParts.push('【用户显式指定的技能规范】\n' + explicitSkillText);
-      systemParts.push('【当前上下文】\n' + JSON.stringify(context));
+        const systemParts = [CORE_SYSTEM_PROMPT];
+        if (explicitSkillText) systemParts.push('【用户显式指定的技能规范】\n' + explicitSkillText);
+        systemParts.push('【当前上下文】\n' + JSON.stringify(context));
 
+        return {systemPrompt:systemParts.join('\n\n'),tools:activeTools};
+      }
+      const initial = profile(base);
       const messages = [
-        { role: 'system', content: systemParts.join('\n\n') },
+        { role: 'system', content: initial.systemPrompt },
         ...(currentThread.provider === prov ? currentThread.history : []),
         { role: 'user', content: prompt }
       ];
@@ -816,7 +820,7 @@ export function createAgent(api) {
 
       const result = await runPiAgent({
         messages,
-        tools: activeTools,
+        tools: initial.tools,
         sessionConfig,
         contextState,
         sessionId: currentThread.id,
@@ -877,7 +881,9 @@ export function createAgent(api) {
         execute: async (name, args, s, ctx) => {
           currentExecCtx = ctx;
           try {
+            const priorKind = task.doc.exam;
             const out = await task.execute(name, args, s, ctx);
+            if (priorKind !== task.doc.exam) ctx.replaceContext(profile(task.doc));
             if (name === 'load_skill') recording.event('skill',{id:args.id,version:hashDoc({meta:out})});
             assertCurrent(name);
             turn.diff = task.diff();

@@ -77,6 +77,7 @@ async function conflict(){
   })
 }
 async function convert(){
+  const requests=[]
   const row=await business('convert',false,async p=>{
     let i=0
     const inserts=['动态平衡','动态平衡时反应仍在进行。','温度','温度升高有利于吸热方向。'].map((text,j)=>({
@@ -84,12 +85,18 @@ async function convert(){
     }))
     const plan=[['convert_to_article',{}],['batch_edit',{edits:[{name:'update_meta',args:{title:'化学平衡'}},...inserts]}],['validate_document',{}]]
     await p.route('https://fixture.invalid/**',r=>{
+      requests.push(r.request().postDataJSON())
       const [name,args]=plan[i++]||[]
       return respond(r,name,args,i)
     })
   })
   assert(row.success,JSON.stringify(row.checks))
   assert.equal(row.approvals,1)
+  assert(requests[0].tools.some(t=>t.function.name==='convert_to_article'))
+  assert(requests[1].tools.some(t=>t.function.name==='discover_tools'))
+  assert(!requests[1].tools.some(t=>t.function.name==='read_exam_pages'))
+  assert.equal(JSON.parse(requests[1].messages[0].content.split('【当前上下文】').at(-1)).exam,false)
+  assert(requests[1].messages.some(m=>m.role==='tool'))
   const t=row.trace
   assert.equal(t.events.find(e=>e.type==='resume').data.approved,true)
   assert.equal(t.lastEvent.data.artifact.exam,false)
