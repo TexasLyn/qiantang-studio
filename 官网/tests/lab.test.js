@@ -69,3 +69,17 @@ test('落盘二次脱敏，Critic 区分证据、待验证线索与多次运行'
   assert(evolve([review,{...review,runId:'other'}]).every(x=>x.runs===2))
   assert.throws(()=>saveTrace(dir,'../escape',payload,(_,message)=>assert.fail(message)))
 })
+
+test('证据归并只回放合成任务，不复制来源提示词',async()=>{
+  const {regressionCases}=await import('../lab/cases.js')
+  const events=[
+    {type:'run.start',data:{prompt:'将试卷转为自由图文。仅供本地查看',exam:true}},
+    {type:'run.end',data:{artifact:{exam:true}}}
+  ]
+  const cases=regressionCases([{events},{events}])
+  assert.equal(cases.length,1)
+  assert.equal(cases[0].fixture,'convert')
+  assert.equal(cases[0].observations,2)
+  assert(!JSON.stringify(cases).includes('仅供本地查看'))
+  assert.deepEqual(regressionCases([{events:events.slice(0,1)}]),[])
+})

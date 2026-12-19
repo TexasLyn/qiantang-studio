@@ -4,6 +4,7 @@ import {homedir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {git,gate} from './gate.js'
 import {critique,evolve} from '../trace-critic.js'
+import {regressionCases} from './cases.js'
 import {probe} from './probes.js'
 
 const root=resolve(import.meta.dirname,'../..')
@@ -27,18 +28,23 @@ const contracts={
 const before=probe()
 const dir=resolve(args.find(a=>a.startsWith('--traces='))?.slice(9)||join(process.env.QTH_DATA||join(root,'官网/.data'),'traces'))
 const traces=existsSync(dir)?readdirSync(dir).filter(n=>/^[\w-]+\.json$/.test(n)).slice(-200):[]
-const reviews=[]
+const reviews=[],inputs=[]
 for(const f of traces){
   try{
     const x=JSON.parse(readFileSync(join(dir,f),'utf8'))
-    reviews.push(critique(x.trace||x))
+    const trace=x.trace||x
+    if(!Array.isArray(trace.events))continue
+    reviews.push(critique(trace))
+    inputs.push(trace)
   }catch{reviews.push({runId:f,issues:[{kind:'unreadable'}]})}
 }
 const queue=Object.keys(contracts).filter(k=>before.failures.some(f=>f.kind===k)).slice(0,budget.jobs)
 const evolution=evolve(reviews)
 // New diagnoses require an independently executable contract before they can enter a write queue.
 const triage=evolution.map(item=>({...item,state:'needs-reproduction'}))
-const report={base,budget,before,reviews,evolution,triage,queue,jobs:[]}
+const cases=regressionCases(inputs)
+write('cases',cases)
+const report={base,budget,before,reviews,evolution,triage,cases,queue,jobs:[]}
 const save=()=>write('report',report)
 save()
 console.log(folder,queue)
@@ -50,13 +56,28 @@ function exec(bin,params,cwd,seconds,input){
   return execFileSync(bin,params,{cwd,input,encoding:'utf8',maxBuffer:4e6,timeout:Math.min(remaining,seconds*1000),
     stdio:['pipe','pipe','pipe']})
 }
-function evaluate(tree){
+function evaluate(tree,fixture='article'){
   const web=join(tree,'官网')
-  const raw=exec(process.execPath,['lab/business.cjs','--live'],web,270)
+  const raw=exec(process.execPath,['lab/business.cjs','--live',fixture],web,270)
   const {success,checks,tools,usage,ms,model}=JSON.parse(raw.trim().split('\n').at(-1))
   return {success,checks,tools,usage,ms,model}
 }
-if(live){report.reference=previous?.reference||evaluate(root);save()}
+if(live){
+  try{
+    for(const item of cases){
+      const run=evaluate(root,item.fixture)
+      item.replay=run
+      const exceeded=run.tools.length>item.budget.tools||run.ms>item.budget.ms||!(run.usage?.total_tokens<=item.budget.total)
+      const duplicate=run.tools.filter(([n])=>n==='get_component_schema').length>=2
+      item.state=!run.success||exceeded||(item.fixture==='article'&&duplicate)?'escalate':'passed'
+      save()
+    }
+    if(queue.length)report.reference=previous?.reference||cases.find(c=>c.fixture==='article')?.replay||evaluate(root)
+    save()
+  }catch{
+    report.stop='evaluation-failed';save();process.exit(1)
+  }
+}
 if(develop)for(const kind of queue){
   const [file,task]=contracts[kind]
   const evidence=before.failures.filter(f=>f.kind===kind)
@@ -91,6 +112,8 @@ if(develop)for(const kind of queue){
         if(after.n!==before.n||after.failures.some(f=>!allowed.has(JSON.stringify(f))))throw Error('regression')
         const tests=exec('npm',['test'],web,100)
         job.testSummary=tests.slice(-180)
+        exec(process.execPath,['lab/browser.cjs'],web,100)
+        job.browser='passed'
         if(live){
           job.live=evaluate(job.tree)
           if(!job.live.success||job.live.model!==report.reference.model||!job.live.usage?.total_tokens||
@@ -109,6 +132,6 @@ if(develop)for(const kind of queue){
   }
 }
 report.elapsedMs=Date.now()-start
-report.stop=report.elapsedMs>=budget.seconds*1000?'deadline':!develop?'audit':queue.every(k=>report.jobs.some(j=>j.kind===k&&j.state==='candidate'))?'review':'escalate'
+report.stop=report.elapsedMs>=budget.seconds*1000?'deadline':cases.some(c=>c.state==='escalate')?'escalate':!develop?'audit':!queue.length?'idle':queue.every(k=>report.jobs.some(j=>j.kind===k&&j.state==='candidate'))?'review':'escalate'
 save()
 if(report.stop==='escalate'||report.stop==='deadline')process.exitCode=1
