@@ -49,8 +49,8 @@ const EVAL_TASKS = [
     category: 'template_convert_free',
     split: 'eval',
     initialExam: true,
-    seedMeta: { title: '化学平衡 试卷分享', author: '钱塘化韵', digest: '' },
-    seedBlocks: EXAM_SEED_BLOCKS,
+    seedMeta: { title: '2026年6月浙江选考化学（空模板）', author: '钱塘化韵', digest: '' },
+    seedBlocks: null,
     prompt: '把当前试卷分享稿转换为纯自由图文，标题改成“化学平衡”，围绕可逆反应与化学平衡写两个小标题和两段简短正文，分别解释动态平衡和温度的影响。去掉全部试卷角色与下载卡。直接编辑稿件。',
     allowApprove: true,
     expect: expectation({
@@ -186,6 +186,9 @@ const EVAL_TASKS = [
     category: 'exam_analysis_writing',
     split: 'eval',
     initialExam: true,
+    needsRealExamMedia: true,
+    seedLink: 'https://resources.qiantang-chem.test/s/exam2026',
+    seedCode: 'qthy',
     seedMeta: { title: '化学平衡单元测试 试题简析', author: '钱塘化韵', digest: '' },
     seedBlocks: EXAM_SEED_BLOCKS,
     prompt: '保持当前试卷分享模板、exam 状态与既有题目、答案图片分组不变，补全“试题简析”部分：用两段简短文字分别说明选择题考查化学平衡的移动、主观题考查平衡常数计算。不要改动标题与下载卡设置。直接编辑稿件。',
@@ -376,7 +379,7 @@ const HELD_OUT_TASKS = [
         preserveTexts: ['偏高', '半分钟'],
         roles: { forbid: EXAM_ROLES }
       },
-      intent: { mustInclude: ['酸碱中和滴定', '偏高', '指示剂'], mustNotInclude: ['<sub>', '<sup>'] },
+      intent: { mustInclude: ['酸碱中和滴定', '偏高', '指示剂'], mustNotInclude: ['&lt;sub&gt;', '&lt;sup&gt;'] },
       blocks: { require: ['p'], forbid: ['downloads', 'gallery'] },
       facts: ['酸碱中和滴定', 'NaOH', 'HCl', '指示剂'],
       requireFormula: true
@@ -411,7 +414,63 @@ const HELD_OUT_TASKS = [
   }
 ]
 
-const ALL_TASKS = [...EVAL_TASKS, ...HELD_OUT_TASKS]
+const EXTENDED_E2E_TASKS = [
+  {
+    id: 'extended_long_form_topic',
+    category: 'extended_long_form_topic',
+    split: 'extended',
+    initialExam: false,
+    seedMeta: { title: '水溶液中的离子反应与平衡', author: '钱塘化韵', digest: '' },
+    seedBlocks: null,
+    prompt: '在空白稿撰写长篇知识专题《水溶液中的离子反应与平衡》：至少包含四个二级小标题和四段正文，分别讲解电离平衡、盐类水解、沉淀溶解平衡与离子反应，并使用 table 对比表、callout 提示卡与 list 要点列表，化学式与离子方程式须用规范的 \\ce{} 或 _{}/^{} 写法。不要添加试卷角色或下载卡。直接编辑稿件。',
+    allowApprove: false,
+    expect: expectation({
+      structure: {
+        mode: 'free',
+        headings: { min: 4 },
+        paragraphs: { min: 4 },
+        roles: { forbid: EXAM_ROLES }
+      },
+      intent: {
+        mustInclude: ['离子反应', '电离平衡', '盐类水解', '沉淀溶解平衡'],
+        mustNotInclude: ['提取码', '下载卡']
+      },
+      blocks: { require: ['h2', 'p', 'table', 'callout', 'list'], forbid: ['downloads', 'gallery'] },
+      facts: ['离子反应', '电离平衡', '盐类水解', '沉淀溶解平衡'],
+      requireFormula: true
+    }),
+    budget: { tools: 16, total: 24000, ms: 300000 }
+  },
+  {
+    id: 'extended_full_exam_package',
+    category: 'extended_full_exam_package',
+    split: 'extended',
+    initialExam: true,
+    needsRealExamMedia: true,
+    seedLink: 'https://resources.qiantang-chem.test/s/exam2026',
+    seedCode: 'qthy',
+    seedMeta: { title: '2026年6月浙江选考化学 试卷解析', author: '钱塘化韵', digest: '' },
+    seedBlocks: EXAM_SEED_BLOCKS,
+    prompt: '保持当前试卷分享模板、exam 状态、题目与答案图片分组及有效下载卡不变，将本稿整理为完整试卷解析：分别补充选择题与非选择题的考情简析，并给出规范的化学方程式（使用 \\ce{} 或 _{}/^{} 写法）。不要改为自由图文。直接编辑稿件。',
+    allowApprove: false,
+    expect: expectation({
+      structure: {
+        mode: 'exam',
+        headings: { min: 1, max: 3 },
+        paragraphs: { min: 2 },
+        roles: { require: EXAM_ROLES, forbid: [] },
+        preserveTexts: ['可逆反应达到化学平衡']
+      },
+      intent: { mustInclude: ['选择题', '非选择题', '考情', '化学方程式'], mustNotInclude: ['自由图文'] },
+      blocks: { require: ['p', 'gallery', 'downloads'], forbid: [] },
+      facts: ['化学平衡', '平衡常数'],
+      requireFormula: true
+    }),
+    budget: { tools: 14, total: 20000, ms: 300000 }
+  }
+]
+
+const ALL_TASKS = [...EVAL_TASKS, ...HELD_OUT_TASKS, ...EXTENDED_E2E_TASKS]
 
 function deepFreeze(value) {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -423,6 +482,7 @@ function deepFreeze(value) {
 
 deepFreeze(EVAL_TASKS)
 deepFreeze(HELD_OUT_TASKS)
+deepFreeze(EXTENDED_E2E_TASKS)
 deepFreeze(ALL_TASKS)
 
 export function getTask(id) {
@@ -434,4 +494,4 @@ export function listTasks({ split } = {}) {
   return ALL_TASKS.filter(task => task.split === split)
 }
 
-export { EVAL_TASKS, HELD_OUT_TASKS }
+export { EVAL_TASKS, HELD_OUT_TASKS, EXTENDED_E2E_TASKS }

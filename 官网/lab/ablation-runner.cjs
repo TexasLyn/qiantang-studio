@@ -5,7 +5,7 @@ const { probeRenderAndExport } = require('./render-export-probe.cjs')
 
 const MAGPIE_URL = 'http://127.0.0.1:3425/v1'
 const MAGPIE_MODEL = 'qoder-cn/dfmodel'
-const ALL_VARIANTS = ['minimal', 'skill', 'rules', 'protocol', 'ui']
+const ALL_VARIANTS = ['minimal', 'skill', 'rules', 'protocol', 'ui', 'var_no_rules', 'var_no_context', 'var_all_tools']
 const LAYER_KEYS = ['invariants', 'structure', 'intent', 'chemistry', 'composition', 'render', 'export', 'interaction', 'efficiency']
 
 let cachedCorePrompt = null
@@ -59,6 +59,20 @@ async function pagePiRun({ taskSeed, variant, prompt, corePrompt, sessionId }) {
     base.meta = { ...(base.meta || {}), ...clone(taskSeed.seedMeta) }
   }
   if (Array.isArray(taskSeed.seedBlocks)) base.blocks = clone(taskSeed.seedBlocks)
+  if (typeof taskSeed.seedLink === 'string' && taskSeed.seedLink) base.link = taskSeed.seedLink
+  if (typeof taskSeed.seedCode === 'string' && taskSeed.seedCode) base.code = taskSeed.seedCode
+  const realKey = typeof taskSeed.realMediaKey === 'string' ? taskSeed.realMediaKey : ''
+  if (realKey && Array.isArray(base.blocks)) {
+    for (const block of base.blocks) {
+      if (!block || block.type !== 'gallery' || !Array.isArray(block.items)) continue
+      block.items = block.items.map(item => {
+        if (!item || typeof item !== 'object') return item
+        if (typeof item.key === 'string' && /^synthetic-/.test(item.key)) return { ...item, key: realKey }
+        if (!item.key) return { ...item, key: realKey }
+        return item
+      })
+    }
+  }
 
   const apiGet = async url => {
     const res = await fetch(url, { headers: { 'X-Studio': '1' } })
@@ -73,9 +87,13 @@ async function pagePiRun({ taskSeed, variant, prompt, corePrompt, sessionId }) {
   const ctrl = new AbortController()
   const assertCurrent = () => ctrl.signal.throwIfAborted()
 
+  const DYNAMIC_TOOL_VARIANTS = new Set(['protocol', 'var_no_rules', 'var_no_context'])
+  const CONTEXT_VARIANTS = new Set(['protocol', 'var_no_rules', 'var_no_context', 'var_all_tools'])
+  const CORE_VARIANTS = new Set(['rules', 'protocol', 'var_no_context', 'var_all_tools'])
+
   let skillText = ''
   let skillCatalog = []
-  if (variant === 'protocol') {
+  if (CONTEXT_VARIANTS.has(variant)) {
     try {
       const res = await apiGet('/api/skills')
       skillCatalog = Array.isArray(res && res.skills) ? res.skills : []
@@ -85,7 +103,9 @@ async function pagePiRun({ taskSeed, variant, prompt, corePrompt, sessionId }) {
 
   let activeTools
   let dormantGroups = []
-  if (variant === 'protocol') {
+  if (variant === 'var_all_tools') {
+    activeTools = toolsMod.tools
+  } else if (DYNAMIC_TOOL_VARIANTS.has(variant)) {
     const selected = toolsMod.selectInitialTools({ doc: base, materials: [], attachedFile: null })
     activeTools = selected.activeTools
     dormantGroups = selected.dormantGroups
@@ -96,9 +116,9 @@ async function pagePiRun({ taskSeed, variant, prompt, corePrompt, sessionId }) {
   let system = ''
   if (variant === 'skill') {
     system = '【用户显式指定的技能规范】\n' + skillText
-  } else if (variant === 'rules') {
+  } else if (variant === 'rules' || variant === 'var_no_context') {
     system = corePrompt
-  } else if (variant === 'protocol') {
+  } else if (CONTEXT_VARIANTS.has(variant)) {
     const context = {
       title: (base.meta && base.meta.title) || '',
       exam: base.exam,
@@ -113,7 +133,8 @@ async function pagePiRun({ taskSeed, variant, prompt, corePrompt, sessionId }) {
       skills: skillCatalog,
       ...(dormantGroups.length ? { dormantToolGroups: dormantGroups } : {})
     }
-    system = [corePrompt, '【当前上下文】\n' + JSON.stringify(context)].join('\n\n')
+    const contextText = '【当前上下文】\n' + JSON.stringify(context)
+    system = CORE_VARIANTS.has(variant) ? [corePrompt, contextText].join('\n\n') : contextText
   }
 
   const session = toolsMod.createSession({
@@ -339,7 +360,57 @@ async function pageBuildSeedDoc(seed) {
     doc.meta = { ...(doc.meta || {}), ...clone(seed.seedMeta) }
   }
   if (Array.isArray(seed.seedBlocks)) doc.blocks = clone(seed.seedBlocks)
+  if (typeof seed.seedLink === 'string' && seed.seedLink) doc.link = seed.seedLink
+  if (typeof seed.seedCode === 'string' && seed.seedCode) doc.code = seed.seedCode
+  const realKey = typeof seed.realMediaKey === 'string' ? seed.realMediaKey : ''
+  if (realKey && Array.isArray(doc.blocks)) {
+    for (const block of doc.blocks) {
+      if (!block || block.type !== 'gallery' || !Array.isArray(block.items)) continue
+      block.items = block.items.map(item => {
+        if (!item || typeof item !== 'object') return item
+        if (typeof item.key === 'string' && /^synthetic-/.test(item.key)) return { ...item, key: realKey }
+        if (!item.key) return { ...item, key: realKey }
+        return item
+      })
+    }
+  }
   return doc
+}
+
+function taskNeedsRealMedia(task) {
+  if (!task) return false
+  if (task.needsRealExamMedia === true) return true
+  const blocks = Array.isArray(task.seedBlocks) ? task.seedBlocks : []
+  return blocks.some(block => block && block.type === 'gallery' && Array.isArray(block.items) &&
+    block.items.some(item => item && typeof item.key === 'string' && /^synthetic-/.test(item.key)))
+}
+
+async function uploadRealMediaKey(page) {
+  const key = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 64
+    canvas.height = 64
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, 64, 64)
+    ctx.fillStyle = '#1f6feb'
+    ctx.fillRect(8, 8, 48, 48)
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
+    if (!blob) throw new Error('无法生成 PNG 图像')
+    const res = await fetch('/api/media', {
+      method: 'POST',
+      headers: { 'X-Studio': '1', 'Content-Type': 'image/png' },
+      body: blob
+    })
+    let data = null
+    try { data = await res.json() } catch {}
+    if (!res.ok || !data || typeof data.key !== 'string') {
+      throw new Error('上传测试 PNG 失败：' + ((data && data.error) || res.status))
+    }
+    return data.key
+  })
+  if (typeof key !== 'string' || !/^[a-f0-9]{64}\.png$/.test(key)) throw new Error('媒体上传返回无效 key：' + key)
+  return key
 }
 
 async function fetchLatestThreadAndDoc() {
@@ -568,13 +639,17 @@ async function seedUiDraft(page, task, seedDoc) {
 
 async function executePiSample(ctx, task, variant, meta) {
   const page = ctx.p
-  const corePrompt = variant === 'rules' || variant === 'protocol' ? extractCorePrompt() : ''
+  const corePrompt = ['rules', 'protocol', 'var_no_context', 'var_all_tools'].includes(variant) ? extractCorePrompt() : ''
   const agentStart = Date.now()
+  const realMediaKey = taskNeedsRealMedia(task) ? await uploadRealMediaKey(page) : ''
   const res = await page.evaluate(pagePiRun, {
     taskSeed: {
       initialExam: task.initialExam === true,
       seedMeta: task.seedMeta || null,
-      seedBlocks: task.seedBlocks || null
+      seedBlocks: task.seedBlocks || null,
+      seedLink: task.seedLink || null,
+      seedCode: task.seedCode || null,
+      realMediaKey: realMediaKey || null
     },
     variant,
     prompt: task.prompt,
@@ -610,10 +685,14 @@ async function executePiSample(ctx, task, variant, meta) {
 async function executeUiSample(ctx, task) {
   const page = ctx.p
   const temp = ctx.temp
+  const realMediaKey = taskNeedsRealMedia(task) ? await uploadRealMediaKey(page) : ''
   const seedDoc = await page.evaluate(pageBuildSeedDoc, {
     initialExam: task.initialExam === true,
     seedMeta: task.seedMeta || null,
-    seedBlocks: task.seedBlocks || null
+    seedBlocks: task.seedBlocks || null,
+    seedLink: task.seedLink || null,
+    seedCode: task.seedCode || null,
+    realMediaKey: realMediaKey || null
   })
   const seedInfo = await seedUiDraft(page, task, seedDoc)
 
@@ -642,6 +721,51 @@ async function executeUiSample(ctx, task) {
   }
   page.on('response', onResponse)
 
+  const expectedInteraction = task.allowApprove === true || !!(task.expect && task.expect.interaction)
+  const interactions = []
+  let watcherStopped = false
+  let interactionSeenAt = null
+  const interactionWatch = (async () => {
+    while (!watcherStopped) {
+      await sleep(500)
+      if (watcherStopped) break
+      const form = page.locator('.ag-interaction:visible').first()
+      const visible = await form.isVisible().catch(() => false)
+      if (!visible) {
+        interactionSeenAt = null
+        continue
+      }
+      if (interactionSeenAt === null) {
+        interactionSeenAt = Date.now()
+        interactions.push({
+          type: 'interaction-form',
+          at: new Date(interactionSeenAt).toISOString(),
+          expected: expectedInteraction,
+          autoCancelled: false
+        })
+      }
+      if (!expectedInteraction && Date.now() - interactionSeenAt >= 3000) {
+        const entry = interactions[interactions.length - 1]
+        if (entry && !entry.autoCancelled) {
+          let clicked = false
+          for (const sel of ['[data-a="interactionCancel"]', '[data-a="cancelInteraction"]', '[data-a="cancel"]', '[data-a="interactionClose"]', 'button:has-text("取消")', 'button:has-text("关闭")']) {
+            try {
+              const btn = form.locator(sel).first()
+              if (await btn.isVisible().catch(() => false)) {
+                await btn.click({ timeout: 1500 })
+                clicked = true
+                break
+              }
+            } catch {}
+          }
+          entry.autoCancelled = clicked
+          entry.autoCancelAt = new Date().toISOString()
+          interactionSeenAt = null
+        }
+      }
+    }
+  })().catch(() => {})
+
   const start = Date.now()
   let error = null
   try {
@@ -662,6 +786,8 @@ async function executeUiSample(ctx, task) {
   } catch (err) {
     error = errorMessage(err)
   }
+  watcherStopped = true
+  await interactionWatch
   await sleep(200)
   try { page.off('response', onResponse) } catch {}
   const ms = Date.now() - start
@@ -723,6 +849,7 @@ async function executeUiSample(ctx, task) {
     error: combinedError,
     approvals,
     rejections,
+    interactions,
     seedDraftId: seedInfo ? seedInfo.draftId : null,
     ms,
     renderMetrics,
@@ -932,6 +1059,7 @@ async function runSample({ trial, task, variant }) {
     seedDraftId: raw && raw.seedDraftId ? raw.seedDraftId : null,
     approvals: raw && Number.isFinite(raw.approvals) ? raw.approvals : 0,
     rejections: raw && Number.isFinite(raw.rejections) ? raw.rejections : 0,
+    interactions: raw && Array.isArray(raw.interactions) ? raw.interactions : [],
     doc,
     turn,
     trace: summarizeTrace(trace),
@@ -1066,14 +1194,16 @@ function persist(state) {
 
 async function selectTasks({ split, tasksArg }) {
   const suite = await import('./task-suite.js')
-  const all = suite.ALL_TASKS || [...suite.EVAL_TASKS, ...suite.HELD_OUT_TASKS]
+  const all = suite.ALL_TASKS || [...suite.EVAL_TASKS, ...suite.HELD_OUT_TASKS, ...(suite.EXTENDED_E2E_TASKS || [])]
   const splitKey = String(split || 'all').toLowerCase()
-  if (!['all', 'eval', 'holdout'].includes(splitKey)) throw new Error('未知 split：' + split)
+  if (!['all', 'eval', 'holdout', 'extended'].includes(splitKey)) throw new Error('未知 split：' + split)
   const pool = splitKey === 'eval'
     ? suite.EVAL_TASKS
     : splitKey === 'holdout'
       ? suite.HELD_OUT_TASKS
-      : all
+      : splitKey === 'extended'
+        ? (suite.EXTENDED_E2E_TASKS || [])
+        : all
   const raw = typeof tasksArg === 'string' ? tasksArg.trim() : ''
   if (!raw || raw.toLowerCase() === 'all') return { suite, tasks: pool.slice() }
   const ids = raw.split(',').map(s => s.trim()).filter(Boolean)
@@ -1225,7 +1355,7 @@ function parseArgs(argv) {
 async function main(argv = process.argv.slice(2)) {
   const args = parseArgs(argv)
   if (args.help) {
-    console.log('Usage: node lab/ablation-runner.cjs --live [--split=eval|holdout|all] [--variants=minimal,skill,rules,protocol,ui] [--trials=2] [--tasks=all|id1,id2] [--out=path]')
+    console.log('Usage: node lab/ablation-runner.cjs --live [--split=eval|holdout|extended|all] [--variants=minimal,skill,rules,protocol,ui,var_no_rules,var_no_context,var_all_tools] [--trials=2] [--tasks=all|id1,id2] [--out=path]')
     return null
   }
   if (args.live !== true) throw new Error('请使用 --live 运行真实 qoder-cn/dfmodel 消融评测')

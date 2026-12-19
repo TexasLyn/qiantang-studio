@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { EVAL_TASKS, HELD_OUT_TASKS, getTask, listTasks } from '../lab/task-suite.js'
+import { EVAL_TASKS, HELD_OUT_TASKS, EXTENDED_E2E_TASKS, getTask, listTasks } from '../lab/task-suite.js'
 import { evaluateQuality } from '../lab/quality-eval.js'
 
 const LAYER_NAMES = ['invariants', 'structure', 'intent', 'chemistry', 'composition', 'render', 'export', 'interaction', 'efficiency']
@@ -200,20 +200,31 @@ test('EVAL_TASKS 包含 10 类代表性任务且字段完整', () => {
     assert.ok(!ids.has(task.id), `重复任务 ID: ${task.id}`)
     ids.add(task.id)
     if (task.seedBlocks !== undefined) {
-      assert.ok(Array.isArray(task.seedBlocks))
-      const seedIds = new Set()
-      for (const block of task.seedBlocks) {
-        assert.equal(typeof block.id, 'string')
-        assert.equal(typeof block.type, 'string')
-        assert.ok(!seedIds.has(block.id), `种子块 ID 重复: ${block.id}`)
-        seedIds.add(block.id)
+      if (task.seedBlocks === null) {
+        assert.equal(task.initialExam, true)
+      } else {
+        assert.ok(Array.isArray(task.seedBlocks))
+        const seedIds = new Set()
+        for (const block of task.seedBlocks) {
+          assert.equal(typeof block.id, 'string')
+          assert.equal(typeof block.type, 'string')
+          assert.ok(!seedIds.has(block.id), `种子块 ID 重复: ${block.id}`)
+          seedIds.add(block.id)
+        }
       }
     }
     if (task.seedMeta !== undefined) assert.equal(typeof task.seedMeta.title, 'string')
   }
-  assert.equal(getTask('template_convert_free').allowApprove, true)
-  assert.equal(getTask('template_convert_free').initialExam, true)
-  assert.equal(getTask('exam_analysis_writing').initialExam, true)
+  const convertTask = getTask('template_convert_free')
+  assert.equal(convertTask.allowApprove, true)
+  assert.equal(convertTask.initialExam, true)
+  assert.equal(convertTask.seedBlocks, null)
+  assert.equal(convertTask.seedMeta.title, '2026年6月浙江选考化学（空模板）')
+  const analysisTask = getTask('exam_analysis_writing')
+  assert.equal(analysisTask.initialExam, true)
+  assert.equal(analysisTask.needsRealExamMedia, true)
+  assert.equal(analysisTask.seedLink, 'https://resources.qiantang-chem.test/s/exam2026')
+  assert.equal(analysisTask.seedCode, 'qthy')
   assert.equal(getTask('free_article_equilibrium').initialExam, false)
 })
 
@@ -249,16 +260,73 @@ test('HELD_OUT_TASKS 保留集独立且题材不与评测集重叠', () => {
 
 test('getTask 与 listTasks 支持评测集和保留集隔离查询', () => {
   const all = listTasks()
-  assert.equal(all.length, 14)
+  assert.equal(all.length, 16)
   assert.equal(listTasks({ split: 'eval' }).length, 10)
   assert.equal(listTasks({ split: 'holdout' }).length, 4)
+  assert.equal(listTasks({ split: 'extended' }).length, 2)
   assert.equal(listTasks({ split: 'unknown' }).length, 0)
   const first = listTasks({ split: 'eval' })[0]
   assert.equal(first.id, 'free_article_equilibrium')
   assert.notEqual(listTasks(), listTasks())
   assert.equal(getTask('multi_section_layout').category, 'multi_section_layout')
   assert.equal(getTask('holdout_reaction_rate_table').split, 'holdout')
+  assert.equal(getTask('extended_long_form_topic').split, 'extended')
+  assert.equal(getTask('extended_full_exam_package').split, 'extended')
   assert.equal(getTask('not-exist'), undefined)
+})
+
+test('校准后任务夹具字段与消融约束一致', () => {
+  const titration = getTask('holdout_acid_base_titration')
+  assert.deepEqual(titration.expect.intent.mustNotInclude, ['&lt;sub&gt;', '&lt;sup&gt;'])
+  assert.ok(titration.prompt.includes('<sub>'))
+  const convert = getTask('template_convert_free')
+  assert.equal(convert.seedBlocks, null)
+  assert.equal(convert.allowApprove, true)
+  const analysis = getTask('exam_analysis_writing')
+  assert.equal(analysis.needsRealExamMedia, true)
+  assert.equal(analysis.seedMeta.title, '化学平衡单元测试 试题简析')
+})
+
+test('EXTENDED_E2E_TASKS 包含 2 个长程真实性任务且字段完整', () => {
+  assert.equal(EXTENDED_E2E_TASKS.length, 2)
+  assert.deepEqual(
+    EXTENDED_E2E_TASKS.map(task => task.id),
+    ['extended_long_form_topic', 'extended_full_exam_package']
+  )
+  const ids = new Set()
+  for (const task of EXTENDED_E2E_TASKS) {
+    assert.equal(task.split, 'extended')
+    assert.equal(typeof task.category, 'string')
+    assert.ok(task.category.length > 0)
+    assert.equal(typeof task.initialExam, 'boolean')
+    assert.equal(typeof task.allowApprove, 'boolean')
+    assert.equal(typeof task.prompt, 'string')
+    assert.ok(task.prompt.length > 0)
+    assert.ok(task.expect && typeof task.expect === 'object')
+    assert.ok(task.expect.structure && typeof task.expect.structure === 'object')
+    assert.ok(task.expect.intent && typeof task.expect.intent === 'object')
+    assert.ok(task.expect.blocks && typeof task.expect.blocks === 'object')
+    assert.ok(Array.isArray(task.expect.chemistryFacts) && task.expect.chemistryFacts.length > 0)
+    assert.equal(task.expect.chemistry.requireFormula, true)
+    assert.ok(task.budget && task.budget.tools > 0 && task.budget.total > 0 && task.budget.ms > 0)
+    assert.ok(!ids.has(task.id), `重复任务 ID: ${task.id}`)
+    ids.add(task.id)
+  }
+  const topic = getTask('extended_long_form_topic')
+  assert.equal(topic.initialExam, false)
+  assert.ok(topic.expect.structure.headings.min >= 4)
+  assert.ok(topic.expect.structure.paragraphs.min >= 4)
+  for (const type of ['table', 'callout', 'list']) {
+    assert.ok(topic.expect.blocks.require.includes(type))
+  }
+  const examPkg = getTask('extended_full_exam_package')
+  assert.equal(examPkg.initialExam, true)
+  assert.equal(examPkg.needsRealExamMedia, true)
+  assert.equal(examPkg.seedLink, 'https://resources.qiantang-chem.test/s/exam2026')
+  assert.equal(examPkg.seedCode, 'qthy')
+  assert.ok(examPkg.expect.blocks.require.includes('downloads'))
+  assert.ok(examPkg.expect.blocks.require.includes('gallery'))
+  assert.equal(getTask('extended_long_form_topic'), topic)
 })
 
 test('evaluateQuality 返回完整 9 层结构并在 h1 同名主标题时不误判', () => {
@@ -643,8 +711,8 @@ test('efficiency 层按任务预算检查工具数、用量与耗时', () => {
   assert.ok(codes.includes('budget-ms-exceeded'))
 })
 
-test('10 类评测任务与 4 个保留集任务均可通过完整 9 层合成评测', () => {
-  for (const task of [...EVAL_TASKS, ...HELD_OUT_TASKS]) {
+test('10 类评测任务、4 个保留集任务与 2 个扩展长程任务均可通过完整 9 层合成评测', () => {
+  for (const task of [...EVAL_TASKS, ...HELD_OUT_TASKS, ...EXTENDED_E2E_TASKS]) {
     const fixture = makeFixture(task)
     const result = evaluateQuality({ task, ...fixture })
     assert.equal(result.passed, true, `${task.id} 未通过：${JSON.stringify(result.findings)}`)
