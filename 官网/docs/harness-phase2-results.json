@@ -1,0 +1,1007 @@
+{
+  "phase": 2,
+  "date": "2026-12-19",
+  "model": "qoder-cn/dfmodel",
+  "phase1BaselineCommit": "e965682",
+  "phase2HeadCommit": "6005419",
+  "totalLiveRuns": 128,
+  "baseline10Tasks": {
+    "runs": 80,
+    "summary": {
+      "byVariant": {
+        "minimal": {
+          "runs": 20,
+          "passed": 14,
+          "failed": 6,
+          "passRate": 0.7,
+          "avgOverallScore": 95.9,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 93.45,
+            "intent": 100,
+            "chemistry": 99.3,
+            "composition": 99.3,
+            "render": 95,
+            "export": 87,
+            "interaction": 99.1,
+            "efficiency": 90
+          },
+          "totalTokens": 839531,
+          "nonCachedTokens": 109675,
+          "peakContext": 210575,
+          "toolCalls": 182,
+          "invalidToolCalls": 15,
+          "totalMs": 348966,
+          "avgMs": 17448.3
+        },
+        "skill": {
+          "runs": 20,
+          "passed": 11,
+          "failed": 9,
+          "passRate": 0.55,
+          "avgOverallScore": 95.15,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 92.95,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 94,
+            "export": 85,
+            "interaction": 99.1,
+            "efficiency": 85
+          },
+          "totalTokens": 584114,
+          "nonCachedTokens": 102002,
+          "peakContext": 89018,
+          "toolCalls": 166,
+          "invalidToolCalls": 12,
+          "totalMs": 336383,
+          "avgMs": 16819.15
+        },
+        "rules": {
+          "runs": 20,
+          "passed": 8,
+          "failed": 12,
+          "passRate": 0.4,
+          "avgOverallScore": 93.7,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 92.65,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 91,
+            "export": 83,
+            "interaction": 99.1,
+            "efficiency": 77.5
+          },
+          "totalTokens": 928087,
+          "nonCachedTokens": 131543,
+          "peakContext": 222258,
+          "toolCalls": 188,
+          "invalidToolCalls": 12,
+          "totalMs": 399505,
+          "avgMs": 19975.25
+        },
+        "ui": {
+          "runs": 20,
+          "passed": 11,
+          "failed": 9,
+          "passRate": 0.55,
+          "avgOverallScore": 93.05,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 92.1,
+            "intent": 96,
+            "chemistry": 97.3,
+            "composition": 100,
+            "render": 94,
+            "export": 86,
+            "interaction": 96.4,
+            "efficiency": 75
+          },
+          "totalTokens": 872062,
+          "nonCachedTokens": 138816,
+          "peakContext": 196749,
+          "toolCalls": 146,
+          "invalidToolCalls": 11,
+          "totalMs": 754126,
+          "avgMs": 37706.3
+        }
+      },
+      "byTask": {
+        "free_article_equilibrium": {
+          "runs": 8,
+          "passed": 3,
+          "failed": 5,
+          "passRate": 0.375,
+          "avgOverallScore": 95.38,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 95,
+            "export": 95,
+            "interaction": 100,
+            "efficiency": 68.75
+          },
+          "totalTokens": 231428,
+          "nonCachedTokens": 43396,
+          "peakContext": 47445,
+          "toolCalls": 63,
+          "invalidToolCalls": 0,
+          "totalMs": 118636,
+          "avgMs": 14829.5
+        },
+        "template_convert_free": {
+          "runs": 8,
+          "passed": 0,
+          "failed": 8,
+          "passRate": 0,
+          "avgOverallScore": 76.5,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 35.13,
+            "intent": 90,
+            "chemistry": 96.5,
+            "composition": 98.25,
+            "render": 80,
+            "export": 40,
+            "interaction": 84.25,
+            "efficiency": 62.5
+          },
+          "totalTokens": 733187,
+          "nonCachedTokens": 98307,
+          "peakContext": 154471,
+          "toolCalls": 160,
+          "invalidToolCalls": 41,
+          "totalMs": 771146,
+          "avgMs": 96393.25
+        },
+        "chem_proofread_fix": {
+          "runs": 8,
+          "passed": 0,
+          "failed": 8,
+          "passRate": 0,
+          "avgOverallScore": 90.13,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 99.25,
+            "intent": 100,
+            "chemistry": 98.5,
+            "composition": 100,
+            "render": 90,
+            "export": 87.5,
+            "interaction": 100,
+            "efficiency": 37.5
+          },
+          "totalTokens": 1119113,
+          "nonCachedTokens": 125577,
+          "peakContext": 222258,
+          "toolCalls": 145,
+          "invalidToolCalls": 3,
+          "totalMs": 346121,
+          "avgMs": 43265.13
+        },
+        "rich_text_local_edit": {
+          "runs": 8,
+          "passed": 8,
+          "failed": 0,
+          "passRate": 1,
+          "avgOverallScore": 100,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 100,
+            "export": 100,
+            "interaction": 100,
+            "efficiency": 100
+          },
+          "totalTokens": 78744,
+          "nonCachedTokens": 15130,
+          "peakContext": 19385,
+          "toolCalls": 25,
+          "invalidToolCalls": 0,
+          "totalMs": 38034,
+          "avgMs": 4754.25
+        },
+        "table_comparison": {
+          "runs": 8,
+          "passed": 4,
+          "failed": 4,
+          "passRate": 0.5,
+          "avgOverallScore": 98,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 90,
+            "export": 90,
+            "interaction": 100,
+            "efficiency": 100
+          },
+          "totalTokens": 158312,
+          "nonCachedTokens": 42280,
+          "peakContext": 39887,
+          "toolCalls": 41,
+          "invalidToolCalls": 0,
+          "totalMs": 120157,
+          "avgMs": 15019.63
+        },
+        "multi_section_layout": {
+          "runs": 8,
+          "passed": 6,
+          "failed": 2,
+          "passRate": 0.75,
+          "avgOverallScore": 98.5,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 100,
+            "export": 100,
+            "interaction": 100,
+            "efficiency": 87.5
+          },
+          "totalTokens": 340850,
+          "nonCachedTokens": 50546,
+          "peakContext": 68035,
+          "toolCalls": 80,
+          "invalidToolCalls": 0,
+          "totalMs": 147513,
+          "avgMs": 18439.13
+        },
+        "exam_analysis_writing": {
+          "runs": 8,
+          "passed": 0,
+          "failed": 8,
+          "passRate": 0,
+          "avgOverallScore": 87.38,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 93.5,
+            "intent": 100,
+            "chemistry": 96.5,
+            "composition": 100,
+            "render": 80,
+            "export": 40,
+            "interaction": 100,
+            "efficiency": 75
+          },
+          "totalTokens": 253078,
+          "nonCachedTokens": 42262,
+          "peakContext": 64454,
+          "toolCalls": 62,
+          "invalidToolCalls": 6,
+          "totalMs": 111949,
+          "avgMs": 13993.63
+        },
+        "callout_summary_card": {
+          "runs": 8,
+          "passed": 8,
+          "failed": 0,
+          "passRate": 1,
+          "avgOverallScore": 100,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 100,
+            "export": 100,
+            "interaction": 100,
+            "efficiency": 100
+          },
+          "totalTokens": 103542,
+          "nonCachedTokens": 18934,
+          "peakContext": 24683,
+          "toolCalls": 37,
+          "invalidToolCalls": 0,
+          "totalMs": 50730,
+          "avgMs": 6341.25
+        },
+        "style_polish_concise": {
+          "runs": 8,
+          "passed": 7,
+          "failed": 1,
+          "passRate": 0.875,
+          "avgOverallScore": 98.63,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 100,
+            "export": 100,
+            "interaction": 100,
+            "efficiency": 87.5
+          },
+          "totalTokens": 87547,
+          "nonCachedTokens": 17851,
+          "peakContext": 21968,
+          "toolCalls": 31,
+          "invalidToolCalls": 0,
+          "totalMs": 51665,
+          "avgMs": 6458.13
+        },
+        "ambiguous_with_constraint": {
+          "runs": 8,
+          "passed": 8,
+          "failed": 0,
+          "passRate": 1,
+          "avgOverallScore": 100,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 100,
+            "export": 100,
+            "interaction": 100,
+            "efficiency": 100
+          },
+          "totalTokens": 117993,
+          "nonCachedTokens": 27753,
+          "peakContext": 22136,
+          "toolCalls": 38,
+          "invalidToolCalls": 0,
+          "totalMs": 83029,
+          "avgMs": 10378.63
+        }
+      },
+      "overall": {
+        "runs": 80,
+        "passed": 44,
+        "failed": 36,
+        "passRate": 0.55,
+        "avgOverallScore": 94.45,
+        "layerAverages": {
+          "invariants": 100,
+          "structure": 92.79,
+          "intent": 99,
+          "chemistry": 99.15,
+          "composition": 99.83,
+          "render": 93.5,
+          "export": 85.25,
+          "interaction": 98.43,
+          "efficiency": 81.88
+        },
+        "totalTokens": 3223794,
+        "nonCachedTokens": 482036,
+        "peakContext": 222258,
+        "toolCalls": 682,
+        "invalidToolCalls": 50,
+        "totalMs": 1838980,
+        "avgMs": 22987.25
+      }
+    },
+    "rawFile": "output/lab/ablation-baseline-10tasks.json"
+  },
+  "candidate10Tasks": {
+    "runs": 40,
+    "summary": {
+      "byVariant": {
+        "rules": {
+          "runs": 20,
+          "passed": 11,
+          "failed": 9,
+          "passRate": 0.55,
+          "avgOverallScore": 94.5,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 93.45,
+            "intent": 98.35,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 94,
+            "export": 86,
+            "interaction": 96.35,
+            "efficiency": 82.5
+          },
+          "totalTokens": 969982,
+          "nonCachedTokens": 132734,
+          "peakContext": 232763,
+          "toolCalls": 192,
+          "invalidToolCalls": 21,
+          "totalMs": 428113,
+          "avgMs": 21405.65
+        },
+        "ui": {
+          "runs": 20,
+          "passed": 12,
+          "failed": 8,
+          "passRate": 0.6,
+          "avgOverallScore": 94.6,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 92.1,
+            "intent": 96,
+            "chemistry": 98.6,
+            "composition": 100,
+            "render": 96,
+            "export": 88,
+            "interaction": 95,
+            "efficiency": 85
+          },
+          "totalTokens": 771317,
+          "nonCachedTokens": 130805,
+          "peakContext": 136586,
+          "toolCalls": 127,
+          "invalidToolCalls": 15,
+          "totalMs": 774547,
+          "avgMs": 38727.35
+        }
+      },
+      "byTask": {
+        "free_article_equilibrium": {
+          "runs": 4,
+          "passed": 1,
+          "failed": 3,
+          "passRate": 0.25,
+          "avgOverallScore": 96.75,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 100,
+            "export": 100,
+            "interaction": 97.5,
+            "efficiency": 75
+          },
+          "totalTokens": 110575,
+          "nonCachedTokens": 24559,
+          "peakContext": 27510,
+          "toolCalls": 28,
+          "invalidToolCalls": 2,
+          "totalMs": 58143,
+          "avgMs": 14535.75
+        },
+        "template_convert_free": {
+          "runs": 4,
+          "passed": 0,
+          "failed": 4,
+          "passRate": 0,
+          "avgOverallScore": 74,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 37,
+            "intent": 80,
+            "chemistry": 93,
+            "composition": 100,
+            "render": 80,
+            "export": 40,
+            "interaction": 59.25,
+            "efficiency": 75
+          },
+          "totalTokens": 408827,
+          "nonCachedTokens": 49659,
+          "peakContext": 232763,
+          "toolCalls": 68,
+          "invalidToolCalls": 26,
+          "totalMs": 611856,
+          "avgMs": 152964
+        },
+        "chem_proofread_fix": {
+          "runs": 4,
+          "passed": 0,
+          "failed": 4,
+          "passRate": 0,
+          "avgOverallScore": 89.5,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 90,
+            "export": 90,
+            "interaction": 100,
+            "efficiency": 25
+          },
+          "totalTokens": 595249,
+          "nonCachedTokens": 73137,
+          "peakContext": 174551,
+          "toolCalls": 73,
+          "invalidToolCalls": 5,
+          "totalMs": 193612,
+          "avgMs": 48403
+        },
+        "rich_text_local_edit": {
+          "runs": 4,
+          "passed": 4,
+          "failed": 0,
+          "passRate": 1,
+          "avgOverallScore": 100,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 100,
+            "export": 100,
+            "interaction": 100,
+            "efficiency": 100
+          },
+          "totalTokens": 47221,
+          "nonCachedTokens": 8821,
+          "peakContext": 18536,
+          "toolCalls": 14,
+          "invalidToolCalls": 0,
+          "totalMs": 23927,
+          "avgMs": 5981.75
+        },
+        "table_comparison": {
+          "runs": 4,
+          "passed": 4,
+          "failed": 0,
+          "passRate": 1,
+          "avgOverallScore": 100,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 100,
+            "export": 100,
+            "interaction": 100,
+            "efficiency": 100
+          },
+          "totalTokens": 98034,
+          "nonCachedTokens": 21106,
+          "peakContext": 37925,
+          "toolCalls": 20,
+          "invalidToolCalls": 1,
+          "totalMs": 63746,
+          "avgMs": 15936.5
+        },
+        "multi_section_layout": {
+          "runs": 4,
+          "passed": 4,
+          "failed": 0,
+          "passRate": 1,
+          "avgOverallScore": 100,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 100,
+            "export": 100,
+            "interaction": 100,
+            "efficiency": 100
+          },
+          "totalTokens": 133086,
+          "nonCachedTokens": 22110,
+          "peakContext": 41801,
+          "toolCalls": 33,
+          "invalidToolCalls": 0,
+          "totalMs": 67899,
+          "avgMs": 16974.75
+        },
+        "exam_analysis_writing": {
+          "runs": 4,
+          "passed": 0,
+          "failed": 4,
+          "passRate": 0,
+          "avgOverallScore": 89.5,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 92,
+            "intent": 91.75,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 80,
+            "export": 40,
+            "interaction": 100,
+            "efficiency": 100
+          },
+          "totalTokens": 104591,
+          "nonCachedTokens": 16527,
+          "peakContext": 41613,
+          "toolCalls": 26,
+          "invalidToolCalls": 2,
+          "totalMs": 44713,
+          "avgMs": 11178.25
+        },
+        "callout_summary_card": {
+          "runs": 4,
+          "passed": 3,
+          "failed": 1,
+          "passRate": 0.75,
+          "avgOverallScore": 97.25,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 100,
+            "export": 100,
+            "interaction": 100,
+            "efficiency": 75
+          },
+          "totalTokens": 78202,
+          "nonCachedTokens": 13818,
+          "peakContext": 36979,
+          "toolCalls": 21,
+          "invalidToolCalls": 0,
+          "totalMs": 41061,
+          "avgMs": 10265.25
+        },
+        "style_polish_concise": {
+          "runs": 4,
+          "passed": 4,
+          "failed": 0,
+          "passRate": 1,
+          "avgOverallScore": 100,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 100,
+            "export": 100,
+            "interaction": 100,
+            "efficiency": 100
+          },
+          "totalTokens": 49771,
+          "nonCachedTokens": 10475,
+          "peakContext": 19292,
+          "toolCalls": 14,
+          "invalidToolCalls": 0,
+          "totalMs": 30139,
+          "avgMs": 7534.75
+        },
+        "ambiguous_with_constraint": {
+          "runs": 4,
+          "passed": 3,
+          "failed": 1,
+          "passRate": 0.75,
+          "avgOverallScore": 98.5,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 98.75,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 100,
+            "export": 100,
+            "interaction": 100,
+            "efficiency": 87.5
+          },
+          "totalTokens": 115743,
+          "nonCachedTokens": 23327,
+          "peakContext": 63271,
+          "toolCalls": 22,
+          "invalidToolCalls": 0,
+          "totalMs": 67564,
+          "avgMs": 16891
+        }
+      },
+      "overall": {
+        "runs": 40,
+        "passed": 23,
+        "failed": 17,
+        "passRate": 0.575,
+        "avgOverallScore": 94.55,
+        "layerAverages": {
+          "invariants": 100,
+          "structure": 92.78,
+          "intent": 97.18,
+          "chemistry": 99.3,
+          "composition": 100,
+          "render": 95,
+          "export": 87,
+          "interaction": 95.68,
+          "efficiency": 83.75
+        },
+        "totalTokens": 1741299,
+        "nonCachedTokens": 263539,
+        "peakContext": 232763,
+        "toolCalls": 319,
+        "invalidToolCalls": 36,
+        "totalMs": 1202660,
+        "avgMs": 30066.5
+      }
+    },
+    "rawFile": "output/lab/ablation-candidate-10tasks.json"
+  },
+  "holdout4Tasks": {
+    "runs": 8,
+    "summary": {
+      "byVariant": {
+        "minimal": {
+          "runs": 4,
+          "passed": 2,
+          "failed": 2,
+          "passRate": 0.5,
+          "avgOverallScore": 97.75,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 95,
+            "chemistry": 94.5,
+            "composition": 100,
+            "render": 95,
+            "export": 95,
+            "interaction": 100,
+            "efficiency": 100
+          },
+          "totalTokens": 60458,
+          "nonCachedTokens": 15274,
+          "peakContext": 22658,
+          "toolCalls": 25,
+          "invalidToolCalls": 0,
+          "totalMs": 48623,
+          "avgMs": 12155.75
+        },
+        "ui": {
+          "runs": 4,
+          "passed": 2,
+          "failed": 2,
+          "passRate": 0.5,
+          "avgOverallScore": 97.5,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 95,
+            "chemistry": 97.25,
+            "composition": 96.5,
+            "render": 95,
+            "export": 95,
+            "interaction": 100,
+            "efficiency": 100
+          },
+          "totalTokens": 89963,
+          "nonCachedTokens": 25963,
+          "peakContext": 31324,
+          "toolCalls": 18,
+          "invalidToolCalls": 0,
+          "totalMs": 46779,
+          "avgMs": 11694.75
+        }
+      },
+      "byTask": {
+        "holdout_electrochemistry": {
+          "runs": 2,
+          "passed": 2,
+          "failed": 0,
+          "passRate": 1,
+          "avgOverallScore": 100,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 100,
+            "export": 100,
+            "interaction": 100,
+            "efficiency": 100
+          },
+          "totalTokens": 36823,
+          "nonCachedTokens": 10071,
+          "peakContext": 20746,
+          "toolCalls": 12,
+          "invalidToolCalls": 0,
+          "totalMs": 20523,
+          "avgMs": 10261.5
+        },
+        "holdout_organic_synthesis": {
+          "runs": 2,
+          "passed": 0,
+          "failed": 2,
+          "passRate": 0,
+          "avgOverallScore": 94,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 100,
+            "chemistry": 89,
+            "composition": 100,
+            "render": 80,
+            "export": 80,
+            "interaction": 100,
+            "efficiency": 100
+          },
+          "totalTokens": 28193,
+          "nonCachedTokens": 8353,
+          "peakContext": 15666,
+          "toolCalls": 10,
+          "invalidToolCalls": 0,
+          "totalMs": 20031,
+          "avgMs": 10015.5
+        },
+        "holdout_acid_base_titration": {
+          "runs": 2,
+          "passed": 0,
+          "failed": 2,
+          "passRate": 0,
+          "avgOverallScore": 96.5,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 80,
+            "chemistry": 94.5,
+            "composition": 93,
+            "render": 100,
+            "export": 100,
+            "interaction": 100,
+            "efficiency": 100
+          },
+          "totalTokens": 60344,
+          "nonCachedTokens": 15160,
+          "peakContext": 31324,
+          "toolCalls": 14,
+          "invalidToolCalls": 0,
+          "totalMs": 37383,
+          "avgMs": 18691.5
+        },
+        "holdout_reaction_rate_table": {
+          "runs": 2,
+          "passed": 2,
+          "failed": 0,
+          "passRate": 1,
+          "avgOverallScore": 100,
+          "layerAverages": {
+            "invariants": 100,
+            "structure": 100,
+            "intent": 100,
+            "chemistry": 100,
+            "composition": 100,
+            "render": 100,
+            "export": 100,
+            "interaction": 100,
+            "efficiency": 100
+          },
+          "totalTokens": 25061,
+          "nonCachedTokens": 7653,
+          "peakContext": 14426,
+          "toolCalls": 7,
+          "invalidToolCalls": 0,
+          "totalMs": 17465,
+          "avgMs": 8732.5
+        }
+      },
+      "overall": {
+        "runs": 8,
+        "passed": 4,
+        "failed": 4,
+        "passRate": 0.5,
+        "avgOverallScore": 97.63,
+        "layerAverages": {
+          "invariants": 100,
+          "structure": 100,
+          "intent": 95,
+          "chemistry": 95.88,
+          "composition": 98.25,
+          "render": 95,
+          "export": 95,
+          "interaction": 100,
+          "efficiency": 100
+        },
+        "totalTokens": 150421,
+        "nonCachedTokens": 41237,
+        "peakContext": 31324,
+        "toolCalls": 43,
+        "invalidToolCalls": 0,
+        "totalMs": 95402,
+        "avgMs": 11925.25
+      }
+    },
+    "rawFile": "output/lab/holdout-candidate-4tasks.json"
+  },
+  "discoveryLoops": [
+    {
+      "id": 1,
+      "title": "Nested \\ce{} inside $...$ render & WeChat export leak",
+      "source": "smoke-ablation-2 + baseline",
+      "commit": "73b2628",
+      "files": [
+        "官网/admin/richtext.js",
+        "官网/tests/richtext.test.js"
+      ],
+      "verified": "free_article_equilibrium render/export 95 -> 100, 0 leaks"
+    },
+    {
+      "id": 2,
+      "title": "batch_edit insertionIndex out-of-bounds blind retry",
+      "source": "smoke-ablation-2 ui trace",
+      "commit": "d56b49f",
+      "files": [
+        "官网/admin/commands.js",
+        "官网/tests/commands.test.js"
+      ],
+      "verified": "reports legal [first..bodyEnd] range without weakening atomic rollback"
+    },
+    {
+      "id": 3,
+      "title": "table.rows raw markup leak in 390px preview & WeChat export",
+      "source": "ablation-baseline-10tasks table_comparison",
+      "commit": "8ddd193",
+      "files": [
+        "官网/admin/commands.js",
+        "公众号编辑器/js/30-render.js",
+        "官网/tests/richtext.test.js"
+      ],
+      "verified": "table_comparison pass 50% -> 100%, render 90 -> 100, export 90 -> 100"
+    },
+    {
+      "id": 4,
+      "title": "table.rows read/write protocol asymmetry (HTML returned by readBlock rejected on update_block)",
+      "source": "GPT-6.3 Astra independent review",
+      "commit": "6005419",
+      "files": [
+        "官网/admin/tools.js"
+      ],
+      "verified": "readBlock deserializes table.rows via richToMarkup/richToPlain/parseRichRuns"
+    }
+  ],
+  "simplificationExperiment": {
+    "commit": "2676069",
+    "netLines": "+23/-29",
+    "files": [
+      "官网/admin/agent.js",
+      "官网/admin/tools.js"
+    ],
+    "deltaUi": {
+      "passRate": [
+        0.55,
+        0.6
+      ],
+      "avgScore": [
+        93.05,
+        94.6
+      ],
+      "avgTotalTokens": [
+        43603,
+        38566
+      ],
+      "avgUncachedTokens": [
+        6941,
+        6540
+      ],
+      "avgToolCalls": [
+        7.3,
+        6.35
+      ],
+      "renderScore": [
+        94,
+        96
+      ],
+      "exportScore": [
+        86,
+        88
+      ],
+      "efficiencyScore": [
+        75,
+        85
+      ]
+    }
+  },
+  "astraReview": {
+    "invoked": true,
+    "model": "gpt-6.3-astra",
+    "callsUsed": 1,
+    "verdict": "conditional-pass (table read/write asymmetry caught and fixed in Loop #4)"
+  }
+}
