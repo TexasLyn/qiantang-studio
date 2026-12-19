@@ -145,7 +145,7 @@ function insertionIndex(blocks,position,index){
   }else if(position==='last'){
     if(idx<blocks.length-last||idx>blocks.length)throw new Error('索引超出页尾区域');
   }else if(idx<first||idx>bodyEnd){
-    throw new Error('索引超出正文区域');
+    throw new Error(`索引超出正文区域：${idx} 不在合法范围 [${first}..${bodyEnd}]（省略 index 默认插在页脚前）`);
   }
   return idx;
 }

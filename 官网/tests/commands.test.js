@@ -336,6 +336,38 @@ test('diffDocuments：增删、移动、多项 meta 分别显示、样式与 bas
   assert.equal(JSON.stringify(dG).includes('AAAA'), false);
 });
 
+test('回归：空白自由稿 [header,p,footer] 下 batch_edit 越界回滚并提示 [1..2]，省略或 index=2 成功', () => {
+  const h = mk('header'), p = mkP('正文'), f = mk('footer');
+  const doc = mkDoc([h, p, f]);
+  const snap = structuredClone(doc);
+  for (const idx of [0, 3]) {
+    assert.throws(() => run(doc, 'batch_edit', {
+      edits: [
+        { name: 'update_meta', args: { title: '不应生效' } },
+        { name: 'insert_block', args: { type: 'p', props: { text: '越界' }, index: idx } },
+      ],
+    }), err => /索引超出正文区域/.test(err.message) && err.message.includes('[1..2]'));
+    assert.deepEqual(doc, snap);
+  }
+  const omitted = run(doc, 'batch_edit', {
+    edits: [
+      { name: 'update_meta', args: { title: '生效' } },
+      { name: 'insert_block', args: { type: 'p', props: { text: '页脚前' } } },
+    ],
+  });
+  assert.equal(omitted.doc.meta.title, '生效');
+  assert.deepEqual(omitted.doc.blocks.map(x => x.id), [h.id, p.id, omitted.result.results[1].id, f.id]);
+  assert.equal(omitted.doc.blocks[2].text, '页脚前');
+  assert.equal(omitted.doc.blocks.at(-1).id, f.id);
+  const atTwo = run(doc, 'batch_edit', {
+    edits: [{ name: 'insert_block', args: { type: 'p', props: { text: '索引2' }, index: 2 } }],
+  });
+  assert.deepEqual(atTwo.doc.blocks.map(x => x.id), [h.id, p.id, atTwo.result.results[0].id, f.id]);
+  assert.equal(atTwo.doc.blocks[2].text, '索引2');
+  assert.equal(atTwo.doc.blocks.at(-1).id, f.id);
+  assert.deepEqual(doc, snap);
+});
+
 test('长前言在结尾的修改仍能在侧栏 Diff 对比',()=>{
   const intro=mk('preface')
   intro.body='前言'.repeat(320)+'旧结尾'
