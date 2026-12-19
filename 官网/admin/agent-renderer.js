@@ -160,7 +160,7 @@ function renderDiffCard(turn) {
     const k = DIFF_KIND[d.kind] || DIFF_KIND.updated;
     const isRev = !isPending && reverted.has(d.id);
     const isChecked = isPending && selected.has(d.id);
-    const canJump = d.id && !d.id.startsWith('meta:');
+    const canJump = d.id && !/^(meta|doc):/.test(d.id);
     const canPartialRevert = !isPending && !isRev && turn.canRevert;
     return `<div class="ag-diff-item${isRev ? ' is-reverted' : ''}" data-diff-id="${at(d.id)}">` +
       `<div class="ag-diff-row">` +

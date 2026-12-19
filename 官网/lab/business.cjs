@@ -30,6 +30,18 @@ async function business(id, live, mock, prepare) {
       const body=r.postDataJSON()
       requests.push({model:body.model.id,chars:r.postData().length})
     })
+    // Only synthetic documents live in this temporary server. Approve the
+    // explicit template conversion, refuse every unrelated destructive request.
+    let approvals=0
+    p.on('response',async r=>{
+      if(!r.url().includes('/api/threads/')||r.request().method()!=='PUT')return
+      const box=p.locator('.ag-approval:visible').first()
+      if(!await box.isVisible().catch(()=>false))return
+      const label=await box.innerText().catch(()=>'')
+      const ok=id==='convert'&&/自由图文|转换/.test(label)
+      approvals++
+      await box.locator('[data-a="'+(ok?'agentApprove':'agentReject')+'"]').click({timeout:1500}).catch(()=>{})
+    })
     const start=Date.now()
     await p.fill('#agent-prompt',prompts[id])
     const done = p.waitForResponse(r=>r.url().includes('/api/threads/') &&
@@ -44,10 +56,30 @@ async function business(id, live, mock, prepare) {
     })
     if(live)assert(requests.length&&requests.every(r=>r.model===model))
     const checks=score(doc,turn)
-    row={id,model:live?model:'scripted',ms:Date.now()-start,requests,checks,success:Object.values(checks).every(Boolean),
+    row={id,approvals,model:live?model:'scripted',ms:Date.now()-start,requests,checks,success:Object.values(checks).every(Boolean),
       usage:turn.usage,tools:turn.steps.map(s=>[s.name,s.status]),status:turn.status,error:turn.error?.slice(0,120)}
     const traceFile=path.join(temp,'traces',turn.id+'.json')
-    if(fs.existsSync(traceFile))row.trace=JSON.parse(fs.readFileSync(traceFile))
+    const reviewFile=traceFile.replace(/\.json$/,'.review.json')
+    for(let i=0;i<40&&!fs.existsSync(reviewFile);i++)await new Promise(resolve=>setTimeout(resolve,50))
+    row.trace=JSON.parse(fs.readFileSync(traceFile))
+    row.review=JSON.parse(fs.readFileSync(reviewFile))
+    assert.equal(row.trace.lastEvent.type,'run.end')
+    assert.equal(row.trace.droppedEvents,0)
+    assert.equal(row.trace.countsByType.context,row.trace.countsByType.usage)
+    assert.equal(row.trace.countsByType['tool.call'],row.trace.countsByType['tool.result'])
+    const contents=JSON.parse(fs.readFileSync(traceFile.replace(/\.json$/,'.blobs.json')))
+    for(const e of row.trace.events.filter(e=>e.type==='context')){
+      const text=e.data.systemPrompt
+      assert((contents[text.$ref]||text).includes('钱塘化韵'))
+    }
+    if(live){
+      const out=path.join(__dirname,'../../output/lab/live')
+      fs.mkdirSync(out,{recursive:true,mode:0o700})
+      for(const suffix of ['.json','.blobs.json','.review.json']){
+        const name=turn.id+suffix
+        fs.copyFileSync(path.join(temp,'traces',name),path.join(out,name))
+      }
+    }
   },false,live?{MAGPIE_URL:'http://127.0.0.1:3425/v1',MAGPIE_MODEL:model}:{})
   return row
 }

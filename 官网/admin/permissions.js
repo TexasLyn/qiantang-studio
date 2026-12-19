@@ -119,6 +119,13 @@ export function classifyEditRisk(edits, doc) {
           summary: `转换模板组件「${blockLabel(doc, args.id)}」类型为 ${args.targetType}`
         });
       }
+    } else if (name === 'convert_to_article') {
+      reasons.push({
+        id: 'doc:kind',
+        action: 'convert_to_article',
+        targetLabel: '图文类型',
+        summary: '将试卷模板整轮转为自由图文（保留正文，清理默认与空模板位）'
+      });
     } else if (name === 'update_download_card') {
       if ((args.clear === true || args.link === '') && doc?.link) {
         reasons.push({

@@ -30,7 +30,10 @@ export function critique(t){
   if(usage.total_tokens>4*usage.peak_context_tokens)flag('context-cost',end)
   if(/已(保存|应用|写入)/.test(outcome.reply)&&outcome.change!=='applied')flag('claim-mismatch',end)
   if(/规则|限制|不允许|无法/.test(outcome.reply))flag('rule-friction',end)
-  if(/纯.*(专题|自由图文)/.test(start?.data.prompt)&&outcome.artifact?.exam)flag('template',end)
+  if(/纯.*(专题|自由图文)/.test(start?.data.prompt)&&outcome.artifact?.exam){
+    flag('template',end)
+    if(/已.*(转换|转为)/.test(outcome.reply)||/已.*(转换|转为)/.test(outcome.reply?.preview))flag('claim-mismatch',end,true)
+  }
   if(outcome.status==='error')flag('run-error',end,true)
   return {runId:t.runId,issues,metrics:{total:usage.total_tokens??null,uncached:usage.total_tokens==null?null:usage.total_tokens-(usage.cache_read_tokens||0),
     estimated:!!usage.estimated,peak:usage.peak_context_tokens??null,tools:calls.length,invalid,interactions:by('resume').length,

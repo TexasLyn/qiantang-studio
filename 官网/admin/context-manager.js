@@ -686,7 +686,7 @@ export function buildResumePromptFromCheckpoint(checkpoint, currentDocVersion) {
     lines.push(`已生效规范：${checkpoint.loadedSkills.map((s) => s.id).join('、')}`);
   }
   if (checkpoint.completedSteps?.length) {
-    lines.push(`中断前已完成步骤（请核对当前文档，不要重复做已完成的修改）：${checkpoint.completedSteps.join(' → ')}`);
+    lines.push(`中断前的操作记录（暂存修改可能未提交，先核对文档，不能沿用之前的授权）：${checkpoint.completedSteps.join(' → ')}`);
   }
   if (checkpoint.accessedResources?.length) {
     lines.push(`此前访问资料：${checkpoint.accessedResources.map((r) => `${r.name}(${r.id})`).join('、')}`);

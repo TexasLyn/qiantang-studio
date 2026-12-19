@@ -899,7 +899,7 @@ export async function runPiAgent({
         contextWindow: effectiveContextWindow,
       });
       onEvent({type:'context',step:steps+1,model:piModel.id,contextWindow:effectiveContextWindow,
-        maxTokens:Math.min(8192,Math.max(512,Math.floor(effectiveContextWindow*0.15))),
+        maxTokens:piModel.maxTokens,maxSteps,timeoutMs,cumulativeSafetyFuse,
         systemPrompt,tools:currentToolDefs.map(t=>t.name),breakdown:lastContextBreakdown,
         messages:compacted.map(m=>({role:m.role,name:m.toolName}))});
       return compacted;

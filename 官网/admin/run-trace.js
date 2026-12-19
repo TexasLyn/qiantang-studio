@@ -5,6 +5,7 @@ const SENSITIVE_KEY_SUFFIXES = [
 ];
 
 const STRING_PATTERNS = [
+  [/(?:access|refresh|id)[_-]?token["']?\s*[:=]\s*["']?[^&\s"',}]+/gi,'[REDACTED]'],
   [/\b(?:gh[pousr]_|github_pat_|ya29\.|xox[baprs]-|AIza)[\w.\-]+/g, '[REDACTED]'],
   [/-----BEGIN [\w ]*PRIVATE KEY-----[\s\S]*?(?:-----END [\w ]*PRIVATE KEY-----|$)/g, '[REDACTED]'],
   [/(?:cookie|authorization)\s*:\s*[^\r\n]+/gi, '[REDACTED]'],

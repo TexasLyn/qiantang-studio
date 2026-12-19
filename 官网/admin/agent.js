@@ -238,12 +238,13 @@ export function createAgent(api) {
     const items = thread.items.map(it => {
       if (it.type !== 'assistant_turn') return it;
       const snap = turnSnapshots.get(it.id);
-      const canRevert = !!snap && it.changeState === 'applied';
+      const atomic = it.diff?.some(d => d.id === 'doc:kind');
+      const canRevert = !!snap && it.changeState === 'applied' && (!atomic || snap.appliedVersion === api.version);
       const canUndo = canRevert && (it.diff || []).some(d => !(it.revertedIds || []).includes(d.id));
       return {
         ...it,
         canUndo,
-        canRevert,
+        canRevert: canRevert && !atomic,
         showDebug: debugMode,
         hasExport: !!(snap?.output?.kind === 'export_wechat_html')
       };
@@ -1378,6 +1379,7 @@ export function createAgent(api) {
         if (snap.appliedVersion === api.version) {
           api.undo();
         } else {
+          if (turn.diff?.some(d => d.id === 'doc:kind')) return api.toast('文档已变化，不能覆盖后续编辑。');
           const remaining = (turn.diff || []).map(d => d.id).filter(id => !(turn.revertedIds || []).includes(id));
           const reverted = revertSelectedChanges(api.doc, snap.base, remaining);
           api.commit(reverted, api.version, '已局部撤销本轮修改');
@@ -1394,6 +1396,7 @@ export function createAgent(api) {
         const turn = thread.items.find(x => x.id === turnId && x.type === 'assistant_turn');
         const snap = turnSnapshots.get(turnId);
         if (!turn || !snap || !diffId || turn.changeState !== 'applied') return;
+        if (diffId === 'doc:kind') return api.toast('文档转换需整轮撤销。');
         const nextDoc = revertSelectedChanges(api.doc, snap.base, [diffId]);
         api.commit(nextDoc, api.version, '已撤回该项修改');
         turn.revertedIds = [...new Set([...(turn.revertedIds || []), diffId])];

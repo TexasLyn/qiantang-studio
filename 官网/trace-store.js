@@ -1,3 +1,4 @@
+import {critique} from './trace-critic.js'
 import fs from 'node:fs'
 import {join} from 'node:path'
 import {createRunTrace} from './admin/run-trace.js'
@@ -16,5 +17,7 @@ export function saveTrace(data,id,input,fail){
   }
   const scrub=createRunTrace({maxDepth:20,maxString:64000,maxInline:64000,maxArray:2000})
   store('.blobs.json',scrub.event('contents',contents).data)
-  store('.json',scrub.event('trace',trace).data)
+  const clean=scrub.event('trace',trace).data
+  store('.json',clean)
+  if(clean.events.at(-1)?.type==='run.end')store('.review.json',critique(clean))
 }

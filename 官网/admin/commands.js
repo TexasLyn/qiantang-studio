@@ -2,11 +2,12 @@ import {getComponentSchema, validateProps, roles as ROLES} from './registry.js';
 import {markupToRich, richToMarkup, richToPlain, patchRichHtml, validateRichRuns, serializeRichRuns} from './richtext.js';
 const TEMPLATE_ROLES=new Set(Object.keys(ROLES));
 const DANGEROUS=new Set(['__proto__','constructor','prototype']);
-const COMMANDS=new Set(['insert_block','update_block','move_block','delete_block','duplicate_block','convert_block','update_download_card','move_page','insert_image','update_meta','edit_text_range','set_rich_runs','batch_edit','local_edit']);
+const COMMANDS=new Set(['insert_block','update_block','move_block','delete_block','duplicate_block','convert_block','convert_to_article','update_download_card','move_page','insert_image','update_meta','edit_text_range','set_rich_runs','batch_edit','local_edit']);
 const CONVERTIBLE_TYPES=new Set(['p','h1','h2','callout','quote','preface','caption']);
 const META_KEYS=['title','author','digest'];
 const CONTENT_KEYS=new Set(['text','body','title','intro']);
 const RICH_KEYS=new Set(['text','body','title','intro','note','tip','cta','copyright']);
+const DOWNLOAD_ITEM_CONFIG=new Set(['id','qrMode','show','hidden']);
 
 function isPlainObject(v){
   if(v===null||typeof v!=='object'||Array.isArray(v))return false;
@@ -431,6 +432,66 @@ function convertBlock(working,args){
   return {id:fresh.id,fromType:old.type,targetType:args.targetType,index:idx};
 }
 
+function hasPlainText(v){
+  return typeof v==='string'&&richToPlain(v).trim()!=='';
+}
+
+function downloadValueHasContent(v){
+  if(v===null||v===undefined)return false;
+  if(typeof v==='string')return v.trim()!=='';
+  if(typeof v!=='object')return false;
+  if(Array.isArray(v))return v.some(downloadValueHasContent);
+  if(!isPlainObject(v))return false;
+  for(const k of Object.keys(v)){
+    if(DOWNLOAD_ITEM_CONFIG.has(k))continue;
+    if(downloadValueHasContent(v[k]))return true;
+  }
+  return false;
+}
+
+function downloadsHaveContent(b){
+  if(!b||b.type!=='downloads'||!Array.isArray(b.items))return false;
+  return b.items.some(it=>typeof it==='string'?it.trim()!=='':isPlainObject(it)&&downloadValueHasContent(it));
+}
+
+function buildArticleFromExam(examDoc){
+  const blocks=[];
+  for(const source of examDoc.blocks){
+    const {role,...b}=source;
+    if(b.type==='downloads')continue;
+    if(b.type==='header'&&b.column==='试卷分享')b.column='';
+    if(role==='analysis'&&richToPlain(b.text||'').trim()===ROLES.analysis)continue;
+    if(TEMPLATE_ROLES.has(role)&&!['text','body','title','intro','note','caption'].some(k=>hasPlainText(b[k])))continue;
+    blocks.push(b);
+  }
+  return {...examDoc,exam:false,blocks};
+}
+
+function convertToArticle(working,args){
+  checkKeys(args,[],[],'convert_to_article');
+  if(working.exam!==true)throw new Error('仅支持将试卷模板转为自由图文');
+  if(Array.isArray(working.pdfs)&&working.pdfs.length)throw new Error('试卷仍含 PDF 附件，无法转为自由图文');
+  const link=typeof working.link==='string'?working.link.trim():'';
+  const code=typeof working.code==='string'?working.code.trim():'';
+  if(link||code)throw new Error('请先移除下载链接和提取码，再转为自由图文');
+  for(const b of working.blocks){
+    if(!b||typeof b!=='object')continue;
+    if(b.type==='image'||(b.type==='gallery'&&Array.isArray(b.items)&&b.items.length)){
+      throw new Error('文章仍含图片或试卷图页，无法转为自由图文');
+    }
+    if(b.type==='downloads'){
+      const defaultCard=newBlock('downloads');
+      if(['title','intro','tip'].some(k=>hasPlainText(b[k])&&b[k]!==defaultCard[k]))throw new Error('请先保留下载卡自定义内容');
+    }
+    if(downloadsHaveContent(b))throw new Error('下载卡仍含资料内容，无法转为自由图文');
+  }
+  const next=buildArticleFromExam(working);
+  const removed=working.blocks.length-next.blocks.length;
+  working.exam=false;
+  working.blocks=next.blocks;
+  return {doc:working,result:{exam:false,kept:working.blocks.length,removed}};
+}
+
 function updateDownloadCard(working,args){
   checkKeys(args,['link','code','clear'],[],'update_download_card');
   if(args.clear===true){
@@ -515,6 +576,7 @@ function runCommand(working,name,args,source){
     case 'delete_block':return {doc:working,result:deleteBlock(working,args)};
     case 'duplicate_block':return {doc:working,result:duplicateBlock(working,args)};
     case 'convert_block':return {doc:working,result:convertBlock(working,args)};
+    case 'convert_to_article':return convertToArticle(working,args);
     case 'update_download_card':return {doc:working,result:updateDownloadCard(working,args)};
     case 'move_page':return {doc:working,result:movePage(working,args)};
     case 'insert_image':return {doc:working,result:insertImage(working,args)};
@@ -621,10 +683,36 @@ function labelOf(b){
   }
   return (b&&(getComponentSchema(b.type).label))||'模块';
 }
+function docTextLines(doc){
+  const out=[doc.meta?.title,doc.meta?.digest].filter(Boolean);
+  for(const b of Array.isArray(doc?.blocks)?doc.blocks:[]){
+    if(!b||typeof b!=='object')continue;
+    for(const k of CONTENT_KEYS){
+      if(typeof b[k]!=='string')continue;
+      const t=plainText(richToPlain(b[k]));
+      if(t)out.push(t);
+    }
+  }
+  return out;
+}
 export function diffDocuments(before,after){
   const out=[];
   const bDoc=before&&typeof before==='object'?before:{};
   const aDoc=after&&typeof after==='object'?after:{};
+  if(Boolean(bDoc.exam)!==Boolean(aDoc.exam)){
+    const bLines=docTextLines(bDoc),aLines=docTextLines(aDoc);
+    const bSet=new Set(bLines),aSet=new Set(aLines);
+    const removed=[...bSet].filter(t=>!aSet.has(t));
+    const added=[...aSet].filter(t=>!bSet.has(t));
+    const kept=[...aSet].filter(t=>bSet.has(t));
+    const summary=arr=>arr.length?compact(arr.join(' / '),160):'无';
+    const kind=d=>d.exam?'试卷分享':'自由图文';
+    return [{
+      id:'doc:kind',kind:'meta',label:'图文类型',
+      before:`${kind(bDoc)} · 保留文本：${summary(kept)}${removed.length?` · 清理/移除：${summary(removed)}`:''}`,
+      after:`${kind(aDoc)} · 保留文本：${summary(kept)}${added.length?` · 新增文本：${summary(added)}`:''}`
+    }];
+  }
   const bm=isPlainObject(bDoc.meta)?bDoc.meta:{};
   const am=isPlainObject(aDoc.meta)?aDoc.meta:{};
   const metaLabels={title:'标题',author:'作者',digest:'摘要'};
@@ -686,6 +774,9 @@ export function diffDocuments(before,after){
 /* 从提案 (base -> staged) 中按选中的 diff ID 集合局部合入，同时保留其他未选改动的原貌 */
 export function mergeSelectedChanges(base,staged,selectedIds){
   const pick=selectedIds instanceof Set?selectedIds:new Set(selectedIds||[]);
+  if(base&&staged&&Boolean(base.exam)!==Boolean(staged.exam)){
+    return pick.has('doc:kind')?structuredClone(staged):structuredClone(base);
+  }
   const allDiffs=diffDocuments(base,staged);
   if(allDiffs.length&&allDiffs.every(d=>pick.has(d.id)))return structuredClone(staged);
   const out=structuredClone(base);
@@ -740,7 +831,18 @@ export function mergeSelectedChanges(base,staged,selectedIds){
 
 /* 局部撤销：在 currentDoc 上仅将指定 ID 集合恢复为 base 中的状态，不影响用户对其他块的后续修改 */
 export function revertSelectedChanges(current,base,revertIds){
-  const ids=revertIds instanceof Set?revertIds:new Set(revertIds||[]);
+  const ids=revertIds instanceof Set?new Set(revertIds):new Set(revertIds||[]);
+  if(ids.has('doc:kind')){
+    if(Boolean(base?.exam)!==Boolean(current?.exam)){
+      if(base?.exam!==true||current?.exam!==false)throw new Error('不能跨版本局部撤回图文类型变更');
+      const expected=buildArticleFromExam(base);
+      if(JSON.stringify(current)!==JSON.stringify(expected)){
+        throw new Error('文档在转换后已发生变化，拒绝跨版本局部撤回图文类型变更');
+      }
+      return structuredClone(base);
+    }
+    ids.delete('doc:kind');
+  }
   const out=structuredClone(current);
   for(const k of META_KEYS){
     if(ids.has('meta:'+k))out.meta[k]=base.meta[k];

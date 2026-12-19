@@ -16,7 +16,7 @@ import {build} from './delivery.js'
 const str={type:'string'}, index={type:'integer',minimum:0}, bool={type:'boolean'}
 const posInt={type:'integer',minimum:1}
 const object=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false})
-const editNames=['insert_block','update_block','move_block','delete_block','duplicate_block','convert_block','update_download_card','insert_image','move_page','update_meta','edit_text_range','set_rich_runs']
+const editNames=['insert_block','update_block','move_block','delete_block','duplicate_block','convert_block','convert_to_article','update_download_card','insert_image','move_page','update_meta','edit_text_range','set_rich_runs']
 const props={type:'object',description:'p/h1/h2 正文直接用 text，无需查 schema。其他字段按组件规范。富文本字段支持安全行内标记（**加粗**、*斜体*、[u]下划线[/u]、[color=#hex]颜色[/color]、_{下标}、^{上标}、\\ce{}化学式、$...$公式），严禁原始 HTML。'}
 const edit=object({name:{type:'string',enum:editNames},args:{type:'object'}},['name','args'])
 const richStyleObj={
@@ -76,6 +76,7 @@ const specs={
   move_block:['移动组件，index 是移动后的零基位置',{id:str,index},['id','index']],
   duplicate_block:['复制指定普通组件（保留富文本与样式，自动生成新 ID 并插在原组件之后或指定 index）。不可复制品牌页眉/页脚。',{id:str,index},['id']],
   convert_block:['在兼容文本组件间无损转换类型（p/h1/h2/callout/quote/preface/caption），保留内容、样式与位置。转换模板角色组件在协作模式下需确认。',{id:str,targetType:{type:'string',enum:['p','h1','h2','callout','quote','preface','caption']}},['id','targetType']],
+  convert_to_article:['将空试卷模板整轮原子转为自由图文（无参数）：仅当无 PDF、无下载链接/提取码、无图页或下载资料时可用；保留所有非空正文和品牌首尾，清理默认“试题简析”与空模板位；整轮仅一条图文类型变更，协作模式下需确认。'],
   update_download_card:['更新文章资料下载卡的 HTTPS 链接与提取码（或传 clear=true 清空，清空现有链接在协作模式下需确认）。',{link:str,code:str,clear:bool}],
   discover_tools:['按分组或关键词动态发现并挂载未激活的扩展工具（如 materials 资料库工具、exam_media 试卷图页工具）。',{group:{type:'string',enum:['all','core','materials','exam_media','advanced_editor']},query:str}],
   batch_edit:['原子批量编辑，最多 80 项。示例：{"edits":[{"name":"insert_block","args":{"type":"h2","props":{"text":"小标题"}}},{"name":"update_block","args":{"id":"<ID>","props":{"text":"改后正文"}}}]}',{edits:{type:'array',items:edit,maxItems:80,minItems:1}},['edits']],
@@ -124,8 +125,8 @@ export const TOOL_GROUPS=Object.freeze({
     tools:['list_materials','search_materials','get_material_info','read_material','inspect_material_visual','cite_material','import_material_to_draft']
   },
   exam_media:{
-    label:'试卷图页、素材读取与旧版 PDF 导入',
-    tools:['list_assets','read_exam_pages','read_page','insert_image','move_page','import_pdf']
+    label:'试卷图页、素材读取、试卷转自由图文与旧版 PDF 导入',
+    tools:['list_assets','read_exam_pages','read_page','insert_image','move_page','import_pdf','convert_to_article']
   }
 })
 

@@ -3,7 +3,7 @@ import {readFileSync,writeFileSync,existsSync,mkdirSync,readdirSync,symlinkSync,
 import {homedir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {git,gate} from './gate.js'
-import {critique,evolve} from './critic.js'
+import {critique,evolve} from '../trace-critic.js'
 import {probe} from './probes.js'
 
 const root=resolve(import.meta.dirname,'../..')
@@ -25,7 +25,7 @@ const contracts={
   undo:['admin/commands.js','仅修改 revertSelectedChanges，局部撤销移动时恢复所选块相对基线顺序，保留无关人工内容与顺序，兼容新增删除和首尾。']
 }
 const before=probe()
-const dir=resolve(args.find(a=>a.startsWith('--traces='))?.slice(9)||join(root,'官网/.data/traces'))
+const dir=resolve(args.find(a=>a.startsWith('--traces='))?.slice(9)||join(process.env.QTH_DATA||join(root,'官网/.data'),'traces'))
 const traces=existsSync(dir)?readdirSync(dir).filter(n=>/^[\w-]+\.json$/.test(n)).slice(-200):[]
 const reviews=[]
 for(const f of traces){
@@ -35,7 +35,10 @@ for(const f of traces){
   }catch{reviews.push({runId:f,issues:[{kind:'unreadable'}]})}
 }
 const queue=Object.keys(contracts).filter(k=>before.failures.some(f=>f.kind===k)).slice(0,budget.jobs)
-const report={base,budget,before,reviews,evolution:evolve(reviews),queue,jobs:[]}
+const evolution=evolve(reviews)
+// New diagnoses require an independently executable contract before they can enter a write queue.
+const triage=evolution.map(item=>({...item,state:'needs-reproduction'}))
+const report={base,budget,before,reviews,evolution,triage,queue,jobs:[]}
 const save=()=>write('report',report)
 save()
 console.log(folder,queue)

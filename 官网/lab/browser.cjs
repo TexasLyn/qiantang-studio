@@ -69,11 +69,32 @@ async function conflict(){
     assert.equal(await p.locator('.meta .title').innerText(),'人工标题')
     await p.waitForFunction(()=>document.querySelector('#status').textContent==='已保存')
     const folder=temp+'/traces/'
-    const t=JSON.parse(fs.readFileSync(folder+fs.readdirSync(folder).find(n=>!n.includes('.blobs.'))))
+    const t=JSON.parse(fs.readFileSync(folder+fs.readdirSync(folder).find(n=>/^[\w-]+\.json$/.test(n))))
     assert.equal(t.countsByType.resume,1)
     assert.equal(t.countsByType['stale.snapshot'],1)
     assert.equal(t.lastEvent.data.change,'none')
     console.log('PASS interaction version drift, old snapshot reads, blocked writes')
   })
 }
-article().then(conflict)
+async function convert(){
+  const row=await business('convert',false,async p=>{
+    let i=0
+    const inserts=['动态平衡','动态平衡时反应仍在进行。','温度','温度升高有利于吸热方向。'].map((text,j)=>({
+      name:'insert_block',args:{type:j%2?'p':'h2',props:{text}}
+    }))
+    const plan=[['convert_to_article',{}],['batch_edit',{edits:[{name:'update_meta',args:{title:'化学平衡'}},...inserts]}],['validate_document',{}]]
+    await p.route('https://fixture.invalid/**',r=>{
+      const [name,args]=plan[i++]||[]
+      return respond(r,name,args,i)
+    })
+  })
+  assert(row.success,JSON.stringify(row.checks))
+  assert.equal(row.approvals,1)
+  const t=row.trace
+  assert.equal(t.events.find(e=>e.type==='resume').data.approved,true)
+  assert.equal(t.lastEvent.data.artifact.exam,false)
+  assert.deepEqual(t.lastEvent.data.diff.map(d=>d.id),['doc:kind'])
+  assert(!JSON.stringify(t.events.filter(e=>e.type==='tool.result'&&e.data.name==='validate_document')).includes('link-missing'))
+  console.log('PASS template conversion, confirmation, persisted artifact and validator')
+}
+article().then(convert).then(conflict)
