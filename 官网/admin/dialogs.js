@@ -214,8 +214,8 @@ function settings(api,after){
   const labelFor=id=>details.get(id)?.name||id
   function option(m){
     const meta=details.get(m),title=labelFor(m)
-    const badges=[m===fallback?'默认':'',meta?.tools?'工具':'',meta?.vision?'视觉':'',meta?.context?Math.round(meta.context/1000)+'K':''].filter(Boolean).join(' · ')
-    return `<button type="button" role="option" aria-selected="${m===picked}" class="ai-model${m===picked?' is-on':''}" data-a="pickModel" data-v="${esc(m)}"><span>${esc(title)}${title!==m?'<small>'+esc(m)+'</small>':''}</span><i>${esc(badges)}</i></button>`
+    const caps=[m===fallback?'默认':'',meta?.tools?'工具':'',meta?.vision?'视觉':'',meta?.context?Math.round(meta.context/1000)+'K':''].filter(Boolean)
+    return `<button type="button" role="option" aria-selected="${m===picked}" class="ai-model${m===picked?' is-on':''}" data-a="pickModel" data-v="${esc(m)}"><span>${esc(title)}${title!==m?'<small>'+esc(m)+'</small>':''}</span><i>${caps.map(c=>`<em>${esc(c)}</em>`).join('')}</i></button>`
   }
   const render=()=>{
     const q=($('#modelSearch').value||'').trim().toLowerCase()

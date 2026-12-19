@@ -2,7 +2,7 @@
 
 /* 紧凑执行轨迹条（默认折叠为单行状态，展开看参数与耗时） */
 .ag-trace-box{border:1px solid var(--line-2);border-radius:var(--r-s);background:#fafcfc}
-.ag-trace-box>summary{display:flex;align-items:center;gap:6px;padding:5px 9px;font-size:12px;color:var(--ink-3);cursor:pointer;list-style:none;user-select:none}
+.ag-trace-box>summary{display:flex;align-items:center;gap:6px;padding:6px 10px;font-size:12px;color:var(--ink-3);cursor:pointer;list-style:none;user-select:none;transition:color .14s ease,background-color .14s ease}
 .ag-trace-box>summary::-webkit-details-marker{display:none}
 .ag-trace-box>summary:hover{color:var(--ink);background:var(--bg);border-radius:var(--r-s)}
 .ag-trace-box>summary::after{content:"▸";margin-left:auto;font-size:11px;color:var(--ink-4);transition:transform .15s ease}
@@ -57,7 +57,7 @@
 
 /* 内联 Diff 与已应用变更折叠条 */
 .ag-changes{border:1px solid var(--line-2);border-radius:var(--r-s);background:#fafcfc}
-.ag-changes>summary{display:flex;align-items:center;gap:6px;padding:5px 8px;font-size:12px;color:var(--ink-2);cursor:pointer;list-style:none}
+.ag-changes>summary{display:flex;align-items:center;gap:6px;padding:6px 9px;font-size:12px;color:var(--ink-2);cursor:pointer;list-style:none}
 .ag-changes>summary::-webkit-details-marker{display:none}
 .ag-changes-title{flex:1 1 auto;font-weight:500}
 .ag-undo-btn{margin-left:auto}
@@ -86,8 +86,8 @@
 .ag-after{background:rgba(0,126,108,.06);color:var(--ink)}
 
 /* 底部轻量元信息 */
-.ag-turn-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:20px}
-.ag-turn-meta{font-size:11px;color:var(--ink-4);font-variant-numeric:tabular-nums}
+.ag-turn-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:20px;padding-top:2px}
+.ag-turn-meta{font-size:11px;line-height:1.6;color:var(--ink-4);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .ag-turn-acts{display:inline-flex;gap:5px}
 
 /* 通用对话内交互卡（ask_user 协议渲染） */
@@ -122,7 +122,7 @@
 .ag-ix-sum-row span{color:var(--ink-2);font-weight:500;overflow-wrap:anywhere}
 
 /* 资料引用溯源芯片 */
-.ag-citations{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding-top:2px}
+.ag-citations{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding-top:4px}
 .ag-cite-k{font-size:11px;color:var(--ink-4)}
 #panel .agent-studio .ag-cite-chip{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;background:var(--bg);border:1px solid var(--line);font-size:11.5px;color:var(--brand-700);max-width:100%}
 #panel .agent-studio .ag-cite-chip:hover{background:var(--tint);border-color:var(--brand)}
@@ -133,14 +133,17 @@
 .ag-up-row{display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:var(--r-s);background:var(--bg);font-size:11.5px;color:var(--ink-2)}
 .ag-up-row b{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
 .ag-up-row em{flex:none;font-style:normal;color:var(--brand-600);font-size:11px}
-#panel .agent-studio .ag-chip-scope{font-size:10.5px;font-weight:600;color:var(--brand-600);padding:0 3px;border-radius:4px}
-#panel .agent-studio .ag-chip-scope:hover{background:rgba(0,126,108,.12)}
-#panel .agent-studio .ag-chip-open{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:inherit}
+/* 引用芯片内部：作用域徽章 / 文件名 / 删除按钮三段互不挤压
+   注意：全局 button 为 inline-flex + justify-content:center，文件名按钮必须改回 block 才能正确左对齐省略，
+   否则长文件名会在 170px 内被居中裁切、看起来与作用域徽章重叠。 */
+#panel .agent-studio .ag-chip-scope{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:2px;height:18px;padding:0 6px;border-radius:999px;background:rgba(0,126,108,.1);font-size:10.5px;font-weight:600;line-height:1;color:var(--brand-700);white-space:nowrap;cursor:pointer;transition:background-color .14s ease}
+#panel .agent-studio .ag-chip-scope:hover{background:rgba(0,126,108,.18)}
+#panel .agent-studio .ag-chip-open{flex:1 1 auto;min-width:0;display:block;height:18px;line-height:18px;padding:0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-size:11.5px;color:inherit;cursor:pointer}
 #panel .agent-studio .ag-chip-open:hover{text-decoration:underline}
 #panel .agent-studio .ag-u-tag.is-link{cursor:pointer;color:var(--brand-700)}
 #panel .agent-studio .ag-u-tag.is-link:hover{background:var(--tint);border-color:rgba(0,126,108,.3)}
-.ag-pop-sec{padding:5px 8px 2px;font-size:10.5px;font-weight:600;color:var(--ink-4)}
-.ag-drop-hint{position:absolute;inset:8px;z-index:45;display:flex;align-items:center;justify-content:center;padding:20px;border:2px dashed var(--brand);border-radius:var(--r-m);background:rgba(244,250,248,.92);color:var(--brand-700);font-size:13px;font-weight:600;text-align:center;pointer-events:none}
+.ag-pop-sec{padding:6px 8px 3px;font-size:10.5px;font-weight:600;letter-spacing:.02em;color:var(--ink-4)}
+.ag-drop-hint{position:absolute;inset:8px;z-index:45;display:flex;align-items:center;justify-content:center;padding:20px;border:1.5px dashed var(--brand);border-radius:var(--r-m);background:rgba(244,250,248,.94);box-shadow:0 8px 24px -14px rgba(0,126,108,.4);color:var(--brand-700);font-size:13px;font-weight:600;line-height:1.6;text-align:center;pointer-events:none}
 
 @keyframes ag-spin{to{transform:rotate(360deg)}}
 @keyframes ag-pulse{0%,100%{opacity:1}50%{opacity:.35}}

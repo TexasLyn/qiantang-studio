@@ -301,7 +301,7 @@ function renderTurnDebug(turn) {
       deniedHtml +
       errHtml +
       (toolRows
-        ? `<table class="ag-dbg-table"><thead><tr><th>#</th><th>工具</th><th>状态</th><th>耗时</th><th>参数</th><th>结果</th></tr></thead><tbody>${toolRows}</tbody></table>`
+        ? `<div class="ag-dbg-table-wrap"><table class="ag-dbg-table"><thead><tr><th>#</th><th>工具</th><th>状态</th><th>耗时</th><th>参数</th><th>结果</th></tr></thead><tbody>${toolRows}</tbody></table></div>`
         : '') +
     `</div>` +
   `</details>`;
@@ -582,13 +582,13 @@ export function createAgentRenderer(panel) {
     // 上下文、@ 引用与附件芯片（空时彻底隐藏，零占位）
     const chips = [];
     if (vm.selection && vm.useSelection) {
-      chips.push(`<span class="ag-chip" title="本次对话参考当前选区"><em>所选</em><span>${tx(vm.selection)}</span><button type="button" data-a="agentMuteSelection" aria-label="忽略选区">×</button></span>`);
+      chips.push(`<span class="ag-chip" title="本次对话参考当前选区"><em>所选</em><span>${tx(vm.selection)}</span><button type="button" class="ag-chip-x" data-a="agentMuteSelection" aria-label="忽略选区">×</button></span>`);
     }
     if (vm.skillLabel) {
-      chips.push(`<span class="ag-chip is-brand"><em>/</em><span>${tx(vm.skillLabel)}</span><button type="button" data-a="agentClearSkill" aria-label="清除指定技能">×</button></span>`);
+      chips.push(`<span class="ag-chip is-brand"><em>/</em><span>${tx(vm.skillLabel)}</span><button type="button" class="ag-chip-x" data-a="agentClearSkill" aria-label="清除指定技能">×</button></span>`);
     }
     if (vm.fileName) {
-      chips.push(`<span class="ag-chip ag-file"><em>PDF</em><span>${tx(vm.fileName)}</span><button type="button" data-a="agentDetach" aria-label="移除 PDF">×</button></span>`);
+      chips.push(`<span class="ag-chip ag-file"><em>PDF</em><span>${tx(vm.fileName)}</span><button type="button" class="ag-chip-x" data-a="agentDetach" aria-label="移除 PDF">×</button></span>`);
     }
     for (const ref of vm.references || []) {
       if (ref.kind === 'material') {
@@ -597,14 +597,14 @@ export function createAgentRenderer(panel) {
           `<span class="ag-chip is-brand" data-ref-id="${at(ref.id)}">` +
             `<button type="button" class="ag-chip-scope" data-a="agentChipScope" data-v="${at(ref.id)}" title="点击调整资料作用域">${tx(sc)}▾</button>` +
             `<button type="button" class="ag-chip-open" data-a="agentOpenCitation" data-v="${at(ref.id + '|' + (ref.page || ''))}" title="点击预览 ${at(ref.label)}">@${tx(ref.label)}</button>` +
-            `<button type="button" data-a="agentRemoveRef" data-v="${at('material:' + ref.id)}" aria-label="移除引用">×</button>` +
+            `<button type="button" class="ag-chip-x" data-a="agentRemoveRef" data-v="${at('material:' + ref.id)}" aria-label="移除引用">×</button>` +
           `</span>`
         );
       } else if (ref.kind === 'block') {
         chips.push(
           `<span class="ag-chip">` +
             `<button type="button" class="ag-chip-open" data-a="jump" data-v="${at(ref.id)}">@${tx(ref.label)}</button>` +
-            `<button type="button" data-a="agentRemoveRef" data-v="${at('block:' + ref.id)}" aria-label="移除引用">×</button>` +
+            `<button type="button" class="ag-chip-x" data-a="agentRemoveRef" data-v="${at('block:' + ref.id)}" aria-label="移除引用">×</button>` +
           `</span>`
         );
       }
@@ -669,6 +669,8 @@ export function createAgentRenderer(panel) {
     }
   }
 
+  // 浮层定位：以 .agent-studio 为坐标系。垂直方向只允许落在「面板顶部 ~ 输入区上沿」之间，
+  // 绝不遮挡输入框；水平方向夹在面板内并保留边距；高度超出可用空间时内部滚动。
   function showPopover(html, anchor) {
     ensureShell();
     if (!html) {
@@ -678,19 +680,42 @@ export function createAgentRenderer(panel) {
     }
     popoverEl.innerHTML = html;
     popoverEl.hidden = false;
-    if (anchor) {
-      const studioRect = panel.querySelector('.agent-studio').getBoundingClientRect();
-      const rect = anchor.getBoundingClientRect();
-      const topSpace = rect.top - studioRect.top;
-      const bottomSpace = studioRect.bottom - rect.bottom;
-      popoverEl.style.left = Math.max(8, Math.min(rect.left - studioRect.left, studioRect.width - 252)) + 'px';
-      if (bottomSpace >= 190 || bottomSpace >= topSpace) {
-        popoverEl.style.top = (rect.bottom - studioRect.top + 4) + 'px';
-        popoverEl.style.bottom = 'auto';
-      } else {
-        popoverEl.style.bottom = (studioRect.bottom - rect.top + 4) + 'px';
-        popoverEl.style.top = 'auto';
-      }
+    popoverEl.style.maxHeight = 'none';
+    if (!anchor) return;
+
+    const studioEl = panel.querySelector('.agent-studio');
+    const studioRect = studioEl.getBoundingClientRect();
+    const composerRect = (panel.querySelector('.ag-composer') || studioEl).getBoundingClientRect();
+    const rect = anchor.getBoundingClientRect();
+    const vh = document.documentElement.clientHeight || studioRect.bottom;
+    const GAP = 6;
+    const EDGE = 8;
+
+    const barRect = panel.querySelector('.ag-bar')?.getBoundingClientRect();
+    const safeTop = Math.max((barRect ? barRect.bottom : studioRect.top) + EDGE, EDGE);
+    const safeBottom = Math.min(composerRect.top - EDGE, vh - EDGE);
+
+    const popW = popoverEl.offsetWidth;
+    const maxLeft = Math.max(EDGE, studioRect.width - popW - EDGE);
+    popoverEl.style.left = Math.round(Math.max(EDGE, Math.min(rect.left - studioRect.left, maxLeft))) + 'px';
+    popoverEl.style.right = 'auto';
+
+    // 锚点在输入区内（@ / / / 引用芯片 / 文本框）只能向上展开，且以安全底边为基准计算可用高度
+    const inComposer = rect.top >= composerRect.top - 1;
+    const roomBelow = safeBottom - (rect.bottom + GAP);
+    const anchorAboveBottom = inComposer ? safeBottom : Math.min(rect.top - GAP, safeBottom);
+    const roomAbove = anchorAboveBottom - safeTop;
+    const natural = popoverEl.scrollHeight;
+    const placeBelow = !inComposer && (roomBelow >= natural || roomBelow >= roomAbove);
+
+    const maxAllowed = Math.min(380, Math.max(0, placeBelow ? roomBelow : roomAbove));
+    popoverEl.style.maxHeight = Math.max(120, Math.min(natural, maxAllowed)) + 'px';
+    if (placeBelow) {
+      popoverEl.style.top = Math.round(rect.bottom - studioRect.top + GAP) + 'px';
+      popoverEl.style.bottom = 'auto';
+    } else {
+      popoverEl.style.top = 'auto';
+      popoverEl.style.bottom = Math.round(studioRect.bottom - anchorAboveBottom) + 'px';
     }
   }
 
