@@ -1,17 +1,15 @@
 import {fresh, parseLink, request} from './model.js';
-import {config, analyze} from './ai.js';
+import {config, analyze, currentModel} from './ai.js';
 import {ingest} from './import.js';
 
 export function wizard(api, {modal, on, closeDialog, busy, settings, review}, previous) {
   const aiStatus = () => {
     const provider = config && config.provider;
-    const model = api && api.state ? api.state.magpie : '';
-    if (provider === 'magpie') {
-      return model && String(model).trim()
-        ? {ok: true, text: `当前模型 · Magpie（${model}）`}
-        : {ok: false, text: 'AI 未配置：请打开 AI 设置填写 Magpie 模型'};
+    const model=currentModel(api.state)
+    if(provider==='magpie'||provider==='newapi'){
+      const source=provider==='magpie'?'Magpie':'New API'
+      return model?{ok:true,text:'当前模型 · '+source+'（'+model+'）'}:{ok:false,text:'请在 AI 设置中选择模型'}
     }
-    if(provider==='newapi'&&api.state.newapi)return {ok:true,text:'当前模型 · New API（'+api.state.newapi+'）'}
     if (provider === 'direct') {
       return config.url && config.model
         ? {ok: true, text: `当前模型 · 直连（${config.model}）`}

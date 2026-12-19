@@ -4,7 +4,7 @@ import {randomBytes, timingSafeEqual,createHash} from 'node:crypto'
 import fs from 'node:fs'
 import {join,extname} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {gateway,handleAgent,SKILL_SLUGS} from './services.js'
+import {gateway,handleAgent,SKILL_SLUGS,resolveProvider,providerLabel,discoverModels} from './services.js'
 
 const root=fileURLToPath(new URL('.',import.meta.url)), env=process.env
 const data=env.QTH_DATA||join(root,'.data'), port=Number(env.PORT||8260)
@@ -119,11 +119,22 @@ const server=http.createServer(async(req,res)=>{
         if(!fs.existsSync(file))fail(404,'技能不存在')
         return send({content:fs.readFileSync(file,'utf8')})
       }
-      if(path==='/api/state')return send({
-        drafts:db.prepare('SELECT d.id,d.rev,d.updated,d.title,p.rev AS live FROM drafts d LEFT JOIN papers p ON p.id=d.id ORDER BY d.updated DESC').all(),
-        ...(env.NEW_API_URL&&env.NEW_API_MODEL?{newapi:env.NEW_API_MODEL}:{}),
-        magpie:env.MAGPIE_URL&&env.MAGPIE_MODEL||'',lanzou:!!env.LANZOU_UPLOAD_URL,wechat:!!env.WECHAT_ACCESS_TOKEN
-      })
+      if(path==='/api/models'){
+        const provider=new URL(req.url,'http://localhost').searchParams.get('provider')||''
+        if(provider!=='magpie'&&provider!=='newapi')fail(400,'不支持的模型服务')
+        const cfg=resolveProvider(provider,env)
+        if(!cfg)fail(502,'尚未配置 '+providerLabel(provider))
+        const catalog=await discoverModels(cfg,new URL(req.url,'http://localhost').searchParams.get('refresh')==='1')
+        return send({...catalog,defaultModel:cfg.model||''})
+      }
+      if(path==='/api/state'){
+        const autoModel='自动选择', newapiUrl=(env.NEW_API_URL||'').trim(), magpieUrl=(env.MAGPIE_URL||'').trim()
+        return send({
+          drafts:db.prepare('SELECT d.id,d.rev,d.updated,d.title,p.rev AS live FROM drafts d LEFT JOIN papers p ON p.id=d.id ORDER BY d.updated DESC').all(),
+          ...(newapiUrl?{newapi:(env.NEW_API_MODEL||'').trim()||autoModel}:{}),
+          magpie:magpieUrl?((env.MAGPIE_MODEL||'').trim()||autoModel):'',lanzou:!!env.LANZOU_UPLOAD_URL,wechat:!!env.WECHAT_ACCESS_TOKEN
+        })
+      }
     }
     if(method==='POST'){
       if(path==='/api/agent')return await handleAgent(res,await json(req),send)

@@ -9,11 +9,11 @@ description: 依据真实试卷页文撰写试题简析与考情分析，禁止�
 用户要求生成或更新试题简析、考情统计、知识点分布时加载。
 
 ## 工具顺序
-1. get_document 与 get_outline 确认试题、答案分组及 analysis 块位置。
-2. list_assets 获取试题图片 ID，再逐页用 read_page({assetId,offset}) 读取真实文本，记录页码与原题号。
+1. 结合上下文大纲确认试题、答案分组及 analysis 块位置。
+2. 优先 read_exam_pages 一次读取整组试题，nextOffset 不为空时才继续翻页。已读取的页文请复用，截断的单页用 read_page 补齐，记录页码与原题号。
 3. 页文本为空或明显为扫描图时停止推断，明确提示用户改用视觉分析入口，不凭文件名或常识补写。
-4. analysis 仅是章节标题，勿写入内容。按 ID 用 batch_edit 将逐题考点写入 choice.text，每行以原题号开头。非选择题按结构、无机、原理、实验、有机分类写入 written.text，保留题号，不强行拆分合题。
-5. 最后 validate_document 与 render_preview 检查显示效果。
+4. analysis 仅是章节标题，勿写入内容。按 ID 分别用 update_block 将逐题考点写入 choice.text，每行以原题号开头。非选择题写入 written.text，按原题号顺序每道大题一行，行首为题号，再标注结构、无机、原理、实验、有机等主题。不要按主题拆分同一大题。每题控制在 50 字以内。
+5. 最后 validate_document 与 get_document_diff 检查结果。
 
 ## 明确边界
 所有题号、分值、知识点与答案必须来自真实页文，缺失信息标注待确认，不得虚构题号或统计数据。仅基于页文事实，不推断未出现的题目。正文纯文字换行，禁止 HTML、CSS 与整文重复输出。不得上传、发布、外访或索要密钥。

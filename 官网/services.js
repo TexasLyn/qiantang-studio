@@ -1,7 +1,7 @@
 import {pipeline} from 'node:stream/promises'
 // 所有服务端目标均由站点维护者配置，浏览器不能指定代理地址。
 const env=process.env
-function refuse(message){throw Object.assign(Error(message),{status:502})}
+function refuse(message,status=502){throw Object.assign(Error(message),{status})}
 async function post(url,body,key,json=false){
   if(!url)refuse('服务器未配置此服务')
   const headers=key?{Authorization:'Bearer '+key}:{}
@@ -14,11 +14,12 @@ async function post(url,body,key,json=false){
 }
 export async function gateway(path,body,readFile){
   if(path==='/api/ai'){
-    const {messages,provider='magpie'}=JSON.parse(body)
+    const {messages,provider='magpie',selectedModel}=JSON.parse(body)
     const cfg=resolveProvider(provider)
     if(!cfg)refuse('尚未配置 '+providerLabel(provider))
+    const model=await selectModel(cfg,selectedModel)
     const result=await post(buildChatUrl(cfg.baseUrl),
-      JSON.stringify({model:cfg.model,messages,temperature:0.15}),cfg.key,true)
+      JSON.stringify({model,messages,temperature:0.15}),cfg.key,true)
     const content=result.choices?.[0]?.message?.content
     if(!content)refuse('模型未返回正文')
     return {content}
@@ -74,7 +75,7 @@ export function resolveProvider(provider, env = process.env) {
   const baseUrl = (env[prefix + '_URL'] || '').trim()
   const model = (env[prefix + '_MODEL'] || '').trim()
   const key = (env[prefix + '_KEY'] || '').trim()
-  if (!baseUrl || !model) return null
+  if (!baseUrl) return null
   return {provider, label, baseUrl, model, key}
 }
 
@@ -100,6 +101,21 @@ export function buildChatUrl(raw) {
   u.search = ''
   let p = u.pathname.replace(/\/+$/, '')
   if (!p.endsWith('/chat/completions')) p += '/chat/completions'
+  u.pathname = p
+  const out = u.toString()
+  return isAllowedUpstreamUrl(out) ? out : null
+}
+
+export function buildModelsUrl(raw) {
+  if (!isAllowedUpstreamUrl(raw)) return null
+  let u
+  try { u = new URL(raw) } catch { return null }
+  u.hash = ''
+  u.search = ''
+  let p = u.pathname.replace(/\/+$/, '')
+  if (p.endsWith('/chat/completions')) p = p.slice(0, -'/chat/completions'.length)
+  p = p.replace(/\/+$/, '')
+  if (!p.endsWith('/models')) p += '/models'
   u.pathname = p
   const out = u.toString()
   return isAllowedUpstreamUrl(out) ? out : null
@@ -191,6 +207,143 @@ export function validateAgentRequest(body, model) {
   return {payload}
 }
 
+const DISCOVERY_TIMEOUT_MS = 10000
+const DISCOVERY_MAX_BYTES = 1024 * 1024
+const MODEL_CACHE_TTL_MS = 60000
+const MODEL_CACHE_MAX = 8
+const MAX_MODEL_OPTIONS = 500
+const modelCache = new Map()
+
+function normalizeModelId(item) {
+  let id = null
+  if (typeof item === 'string') id = item
+  else if (isPlainObject(item)) {
+    if (typeof item.id === 'string') id = item.id
+    else if (typeof item.name === 'string') id = item.name
+  }
+  if (typeof id !== 'string') return null
+  id = id.trim()
+  if (!id || id.length > 200 || /[\x00-\x1f\x7f]/.test(id)) return null
+  return id
+}
+
+function extractModels(parsed) {
+  const details=[]
+  let list
+  if (Array.isArray(parsed)) list = parsed
+  else if (isPlainObject(parsed) && Array.isArray(parsed.data)) list = parsed.data
+  else if (isPlainObject(parsed) && Array.isArray(parsed.models)) list = parsed.models
+  else return null
+  const models = []
+  const seen = new Set()
+  for (const item of list) {
+    const id = normalizeModelId(item)
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    models.push(id)
+    if(item?.display_name||typeof item?.tool_call==='boolean'){
+      details.push({id,name:normalizeModelId(item.display_name)||id,
+        tools:typeof item.tool_call==='boolean'?item.tool_call:undefined,
+        vision:Array.isArray(item.modalities?.input)?item.modalities.input.includes('image'):undefined,
+        context:Number.isSafeInteger(item.context_window)?item.context_window:undefined})
+    }
+    if (models.length >= MAX_MODEL_OPTIONS) break
+  }
+  return details.length?{models,details}:{models}
+}
+
+async function readLimitedText(response, limit) {
+  if (!response.body) return ''
+  const reader = response.body.getReader()
+  const chunks = []
+  let total = 0
+  while (true) {
+    const {done, value} = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > limit) {
+      try { await reader.cancel() } catch {}
+      throw new Error('too large')
+    }
+    chunks.push(Buffer.from(value))
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
+
+export async function discoverModels(cfg,refresh=false) {
+  const url = buildModelsUrl(cfg.baseUrl)
+  if (!url) refuse('上游服务地址不安全')
+  const cacheKey = cfg.provider + '\n' + cfg.baseUrl
+  const cached = modelCache.get(cacheKey)
+  if (!refresh && cached && cached.expires > Date.now()) return cached.catalog
+  if (cached) modelCache.delete(cacheKey)
+
+  const headers = {Accept: 'application/json'}
+  if (cfg.key) headers.Authorization = 'Bearer ' + cfg.key
+  const controller = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, DISCOVERY_TIMEOUT_MS)
+  let models
+  try {
+    let response
+    try {
+      response = await fetch(url, {method: 'GET', headers, redirect: 'manual', signal: controller.signal})
+    } catch {
+      if (timedOut) refuse('上游模型列表请求超时', 504)
+      refuse('上游服务暂时不可用')
+    }
+    if (response.status >= 300 && response.status < 400) {
+      try { await response.body?.cancel() } catch {}
+      refuse('上游服务返回了不允许的重定向')
+    }
+    if (response.status < 200 || response.status >= 300) {
+      try { await response.body?.cancel() } catch {}
+      refuse(`上游模型列表返回错误（${response.status}）`)
+    }
+    let text
+    try {
+      text = await readLimitedText(response, DISCOVERY_MAX_BYTES)
+    } catch {
+      if (timedOut) refuse('上游模型列表请求超时', 504)
+      refuse('上游服务返回数据异常')
+    }
+    let parsed
+    try { parsed = JSON.parse(text) } catch { refuse('上游服务返回数据异常') }
+    models = extractModels(parsed)
+    if (!models) refuse('上游模型列表格式不正确')
+  } finally {
+    clearTimeout(timer)
+  }
+
+  if (modelCache.has(cacheKey)) modelCache.delete(cacheKey)
+  else if (modelCache.size >= MODEL_CACHE_MAX) {
+    const oldest = modelCache.keys().next().value
+    if (oldest !== undefined) modelCache.delete(oldest)
+  }
+  modelCache.set(cacheKey, {expires: Date.now() + MODEL_CACHE_TTL_MS, catalog: models})
+  return models
+}
+
+export async function selectModel(cfg, selectedModel) {
+  let chosen = ''
+  if (selectedModel !== undefined) {
+    if (typeof selectedModel !== 'string') refuse('所选模型不正确', 400)
+    chosen = selectedModel.trim()
+    if (!chosen || chosen.length > 200 || /[\x00-\x1f\x7f]/.test(chosen)) refuse('所选模型不正确', 400)
+  }
+  if (!chosen) {
+    if (cfg.model) return cfg.model
+    refuse('请在 AI 设置中选择模型',400)
+  }
+  if (cfg.model && chosen === cfg.model) return chosen
+  const {models} = await discoverModels(cfg)
+  if (!models.includes(chosen)) refuse('所选模型不在可用列表中', 400)
+  return chosen
+}
+
 const UPSTREAM_TIMEOUT_MS=120000, UPSTREAM_TEXT_LIMIT=5*1024*1024
 export async function handleAgent(res, body, send) {
   const sendError=(_,status,error)=>send({error},status)
@@ -206,6 +359,11 @@ export async function handleAgent(res, body, send) {
   const payload = checked.payload
   const upstreamUrl = buildChatUrl(cfg.baseUrl)
   if (!upstreamUrl) return sendError(res, 502, '上游服务地址不安全')
+  try {
+    payload.model = await selectModel(cfg, body.selectedModel)
+  } catch (e) {
+    return sendError(res, e.status || 502, e.message || '模型选择失败')
+  }
 
   const controller = new AbortController()
   let timedOut = false

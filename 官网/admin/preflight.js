@@ -1,3 +1,4 @@
+import {sectionIssues} from './exam-sections.js'
 const TXT = v => String(v ?? '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()
 const CODE_RE = /(?:提取码|密码|访问码)\s*[:：]?\s*([\w-]+)/g
 const QNUM_RE = /^\s*[（(]?\s*(\d+)(?=$|[\s.．、:：)）])/
@@ -62,6 +63,9 @@ export function inspectDraft(doc) {
     const editable = visible.find(b => ['choice', 'written'].includes(b.role))
     if (!topics.length && (anBlocks.length || countItems(qBlocks) || editable))
       add('info', 'analysis-empty', idOf(editable || qBlocks[0]), '简析为空，可补充')
+  }
+  if(exam&&topics.length)for(const issue of sectionIssues({blocks:visible})){
+    add('warn',issue.code,idOf(topics[0]),issue.message)
   }
   const seenNums = new Set()
   let prevNum

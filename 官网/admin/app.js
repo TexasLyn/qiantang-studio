@@ -2,7 +2,7 @@ import {fresh,block,role,pages,request,label} from './model.js'
 import {transact} from './commands.js'
 import {createAgent} from './agent.js'
 import {btn,toolbar,canvas,tree,workflow} from './view.js'
-import {config} from './ai.js'
+import {config,restoreChoice} from './ai.js'
 import {openDialog,closeDialog,preview} from './dialogs.js'
 
 const paper=$('#paper'),menu=$('#menu'),picker=$('#files')
@@ -342,6 +342,7 @@ function bind(){
   paper.addEventListener('input',e=>{
     const el=e.target.closest('[data-field]')
     if(!el)return
+    el.classList.toggle('is-empty',!el.textContent&&el.innerHTML==='<br>')
     const blockId=el.closest('.block')?.dataset.id
     const value=el.contentEditable==='true'?richText(el.innerHTML):el.innerText
     try{
@@ -429,6 +430,7 @@ function bind(){
 try{
   state=await request('/api/state')
   if(state.magpie||state.newapi)config.provider=state.magpie?'magpie':'newapi'
+  restoreChoice(state)
   agent=createAgent(api)
   if(state.drafts.length)await openDraft(state.drafts[0].id)
   else reset(fresh(),uid(),0)

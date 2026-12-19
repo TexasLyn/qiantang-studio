@@ -35,10 +35,10 @@ function normalizeUsage(raw, promptEstimate, completionEstimate) {
   return { prompt_tokens, completion_tokens, total_tokens, estimated };
 }
 
-function truncateToolResult(text) {
-  if (text.length <= TOOL_RESULT_LIMIT) return text;
+function truncateToolResult(text,limit=TOOL_RESULT_LIMIT) {
+  if (text.length <= limit) return text;
   const suffix = '...[已截断]';
-  let head = text.slice(0, TOOL_RESULT_LIMIT - suffix.length);
+  let head = text.slice(0, limit - suffix.length);
   if (/[\uD800-\uDBFF]/.test(head.at(-1))) head = head.slice(0, -1);
   return head + suffix;
 }
@@ -251,6 +251,7 @@ export async function runAgent({
   onEvent = () => {},
   maxSteps = 10,
   maxTokens = 32000,
+  repairArguments = false,
   timeoutMs = 120000
 }) {
   if (!Array.isArray(messages) || !messages.length) throw new Error('messages 必须是非空数组');
@@ -261,6 +262,7 @@ export async function runAgent({
   if (!Number.isInteger(maxSteps) || maxSteps < 1) throw new Error('maxSteps 必须是正整数');
   if (!Number.isInteger(maxTokens) || maxTokens < 1) throw new Error('maxTokens 必须是正整数');
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error('timeoutMs 必须是正数');
+  let repairCount=0,repairHint=''
   const taskMessage = [...messages].reverse().find(message => message.role === 'user');
   if (!taskMessage) throw new Error('messages 中缺少当前 user 任务');
 
@@ -312,7 +314,7 @@ export async function runAgent({
       if (promptBudget < 1) throw new Error('token 预算不足，无法发送上下文');
       const requestMessages = trimContext(conversation, taskMessage, promptBudget);
       const payload = {
-        messages: requestMessages,
+        messages: repairHint?[{role:'system',content:repairHint},...requestMessages]:requestMessages,
         stream: true,
         stream_options: {include_usage: true},
         ...(tools.length ? { tools } : {})
@@ -349,7 +351,17 @@ export async function runAgent({
       }
 
       if(parsed.calls.length>48)throw Error('单步工具调用过多');
-      const prepared = prepareCalls(parsed.calls);
+      let prepared
+      try{
+        prepared=prepareCalls(parsed.calls)
+        repairHint=''
+      }catch(error){
+        if(!repairArguments||repairCount>=2||!/参数 JSON 解析失败/.test(error.message))throw error
+        repairCount++
+        repairHint='上一条回复的工具参数不是合法 JSON，该条回复中的所有操作均未执行。请重新调用工具，用独立的 update_block 和 update_meta 分开写入，不用 batch_edit。JSON 字符串中换行必须转义，键和值用英文双引号。'
+        onEvent({type:'retry',text:'工具参数格式有误，正在请求模型重新生成（'+repairCount+'/2）'})
+        continue
+      }
       conversation.push({
         role: 'assistant',
         content: parsed.text || null,
@@ -370,7 +382,7 @@ export async function runAgent({
           throwIfStopped();
           content = JSON.stringify(result);
           if (content === undefined) throw new Error('返回值不是 JSON 对象');
-          content = truncateToolResult(content);
+          content = truncateToolResult(content,call.name==='read_exam_pages'?32000:TOOL_RESULT_LIMIT);
         } catch (error) {
           throwIfStopped();
           result = { error: `工具执行失败：${errorText(error)}` };

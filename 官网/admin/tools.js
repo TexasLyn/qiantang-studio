@@ -1,3 +1,4 @@
+import {examSections,regroupTopics} from './exam-sections.js'
 import {listComponents,getComponentSchema} from './registry.js'
 import {transact,diffDocuments} from './commands.js'
 import {inspectDraft} from './preflight.js'
@@ -22,6 +23,7 @@ const specs={
   move_block:['移动组件，index 是移动后的零基位置',{id:str,index},['id','index']],
   batch_edit:['原子批量编辑。每项包含 name 和 args，最多 80 项',{edits:{type:'array',items:edit,maxItems:80,minItems:1}},['edits']],
   list_assets:['列出本稿图片与本轮 PDF 附件的 assetId、分组与源页。',{offset:index}],
+  read_exam_pages:['一次读取整组试题的分页文字，考点分析首选。默认 questions。仅当 nextOffset 非空时继续传 offset，单页截断再用 read_page。',{group:{type:'string',enum:['questions','answers']},offset:index}],
   read_page:['按 assetId 读取一页试卷已提取的文字，不推测扫描件',{assetId:str,offset:index},['assetId']],
   insert_image:['复用当前素材，省略 groupId 则插入独立图片',{assetId:str,index,groupId:str,props},['assetId']],
   move_page:['按图片 ID 移入指定图片组的零基位置',{id:str,groupId:str,index},['id','groupId','index']],
@@ -45,7 +47,7 @@ function readBlock(b){
   for(const k of Object.keys(schema.properties)){
     if(!Object.hasOwn(b,k))continue
     const v=b[k]
-    if(typeof v==='string')fields[k]=limit(v.replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]*>/g,''))
+    if(typeof v==='string')fields[k]=limit(v.replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]*>/g,'').replace(/&gt;/g,'>').replace(/&lt;/g,'<').replace(/&amp;/g,'&'))
     else if(Array.isArray(v))fields[k]=v.slice(0,60)
     else if(typeof v==='boolean'||typeof v==='number')fields[k]=v
   }
@@ -81,6 +83,10 @@ export function createSession({base,version,selection,file,confirmRisk,loadSkill
     doc=next
     output=null
   }
+  function sections(){
+    const counts=examSections(doc)
+    return counts?{choice:'1–'+counts.choice,written:(counts.choice+1)+'–'+(counts.choice+counts.written),format:'每题一行，行首写原题号'}:undefined
+  }
   async function execute(name,args,signal){
     const guard=()=>{signal.throwIfAborted();assertCurrent()}
     guard()
@@ -102,6 +108,19 @@ export function createSession({base,version,selection,file,confirmRisk,loadSkill
         if(file&&!imported)assets.unshift({assetId:'attachment',name:file.name,type:'pdf'})
         return {total:assets.length,assets:assets.slice(offset,offset+50)}
       }
+      case 'read_exam_pages':{
+        const group=doc.blocks.find(b=>b.role===(args.group||'questions')&&b.type==='gallery')
+        const all=group?.items||[],pages=[]
+        let chars=0
+        for(const it of all.slice(offset,offset+24)){
+          const text=limit(it.text,11000)
+          if(chars+text.length>11000)break
+          pages.push({assetId:it.id,page:it.page,text,truncated:(it.text||'').length>11000})
+          chars+=text.length
+        }
+        const end=offset+pages.length
+        return {sections:sections(),total:all.length,pages,nextOffset:end<all.length?end:null}
+      }
       case 'read_page':{
         const it=items(doc).find(x=>x.it.id===assetId)?.it
         if(!it)throw Error('图片不存在')
@@ -120,7 +139,7 @@ export function createSession({base,version,selection,file,confirmRisk,loadSkill
         if(!doc.exam)throw Error('请先新建试卷分享稿，再附加原件')
         const next=await ingest(doc,[file],args.group||'',progress,signal)
         guard();stage(next);imported=true
-        return {outline:outline(doc),pages:items(doc).length}
+        return {outline:outline(doc),pages:items(doc).length,sections:sections()}
       }
       case 'render_preview':case 'export_wechat_html':{
         const out=await build(doc,progress,signal)
@@ -139,8 +158,16 @@ export function createSession({base,version,selection,file,confirmRisk,loadSkill
         if(risks.length&&!await confirmRisk(risks,doc))throw new DOMException('用户拒绝修改','AbortError')
         guard()
         const result=transact(doc,name,args,{version,expectedVersion:version,source:'agent',canWrite:true})
+        // 只有两个栏目在本轮均被改写才可重新分栏。保留原文和页序，与本步共享撤销点。
+        const topic=key=>result.doc.blocks.find(b=>b.role===key)
+        const bothChanged=['choice','written'].every(key=>{
+          const b=topic(key)
+          return b&&!b.hidden&&b.text!==base.blocks.find(x=>x.id===b.id)?.text
+        })
+        const grouped=bothChanged&&regroupTopics(result.doc)
+        if(grouped)for(const key of ['choice','written'])topic(key).text=grouped[key]
         stage(result.doc)
-        return {ok:true,result:result.result}
+        return {ok:true,result:result.result,...(grouped?{regrouped:sections()}:{})}
       }
     }
   }

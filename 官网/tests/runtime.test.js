@@ -251,3 +251,32 @@ test('剩余预算不足时拒绝丢弃最后一次工具结果并盲目重试',
   }),/无法保留最新工具结果/)
   assert.equal(calls,1)
 })
+
+test('模型参数损坏时整批不执行，有限重试后仅执行修正的工具',async()=>{
+  const responses=[
+    toolResponse('bad','batch_edit','{"edits":'),
+    toolResponse('fixed','update_block','{"id":"intro","props":{"body":"说明"}}'),
+    textResponse('完成')
+  ]
+  const events=[],invocations=[]
+  const result=await runAgent({
+    messages:input(),repairArguments:true,
+    request:async payload=>{
+      if(responses.length===2)assert.match(payload.messages[0].content,/未执行/)
+      return responses.shift()
+    },
+    onEvent:e=>events.push(e.type),
+    execute:async name=>{invocations.push(name);return {ok:true}}
+  })
+  assert.deepEqual(invocations,['update_block'])
+  assert.equal(result.steps,3)
+  assert(events.includes('retry'))
+  assert(!JSON.stringify(result.messages).includes('"bad"'))
+  let n=0
+  await assert.rejects(runAgent({
+    messages:input(),repairArguments:true,
+    request:async()=>{n++;return toolResponse('bad','update_block','{')},
+    execute:async()=>assert.fail()
+  }),/参数 JSON 解析失败/)
+  assert.equal(n,3)
+})

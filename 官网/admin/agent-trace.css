@@ -1,0 +1,64 @@
+/* 钱塘化韵 · AI 侧栏工作台增量样式 —— admin/agent-trace.css
+   需在 agent.css 之后加载；仅追加新类与少量增强，不覆写旧绑定。 */
+
+/* 顶部：当前技能芯片（与模型入口同排） */
+.agent-studio .ag-skill-chip{flex:none;display:inline-flex;align-items:center;gap:4px;max-width:138px;height:22px;padding:0 8px;border:1px solid rgba(0,126,108,.2);border-radius:999px;background:linear-gradient(180deg,#fff,var(--tint,rgba(0,126,108,.07)));color:var(--brand-700,#00594d);font-size:11px;line-height:1}
+.agent-studio .ag-skill-chip i{flex:none;font-style:normal;font-weight:600;letter-spacing:.04em;color:var(--brand-600,#006b5c);opacity:.78}
+.agent-studio .ag-skill-chip span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 状态条：进度、用量上限、工具计数 */
+.agent-studio .ag-status{flex-wrap:wrap;row-gap:5px;background:linear-gradient(180deg,#f7fbfa,#fff);border-bottom-color:rgba(0,126,108,.12)}
+.agent-studio .ag-steps,.agent-studio .ag-usage,.agent-studio .ag-tools{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+.agent-studio .ag-tools{color:var(--brand-600,#006b5c);font-weight:600}
+.agent-studio .ag-meter{flex:1 1 100%;height:4px;border-radius:999px;background:rgba(0,126,108,.12);overflow:hidden}
+.agent-studio .ag-meter i{display:block;height:100%;min-width:2px;border-radius:inherit;background:linear-gradient(90deg,var(--brand-600,#006b5c),var(--brand,#007e6c));transition:width .25s ease}
+.agent-studio .ag-meter.is-warn i{background:linear-gradient(90deg,#b7791f,#d69e2e)}
+.agent-studio .ag-meter.is-full i{background:linear-gradient(90deg,var(--danger,#b3261e),#d9534f)}
+
+/* 工具调用：单条中文动作记录，可展开看原始工具名 */
+.agent-studio .ag-act{flex:none;min-width:0;border:1px solid var(--line,#e3ecea);border-left:3px solid var(--brand,#007e6c);border-radius:var(--r-s,8px);background:#fff;box-shadow:0 1px 0 rgba(16,48,44,.03)}
+.agent-studio .ag-act summary{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 8px;cursor:pointer;list-style:none;color:var(--ink,#1f2a28)}
+.agent-studio .ag-act summary::-webkit-details-marker{display:none}
+.agent-studio .ag-act summary:hover{background:rgba(0,126,108,.04)}
+.agent-studio .ag-act-ic{flex:none;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:rgba(0,126,108,.12);color:var(--brand-600,#006b5c);font:700 10px/1 var(--sans,sans-serif)}
+.agent-studio .ag-act.is-ok .ag-act-ic::before{content:"✓"}
+.agent-studio .ag-act.is-running{border-left-color:rgba(0,126,108,.45)}
+.agent-studio .ag-act.is-running .ag-act-ic{background:transparent;border:2px solid rgba(0,126,108,.22);border-top-color:var(--brand,#007e6c);animation:ag-spin .8s linear infinite}
+.agent-studio .ag-act.is-error{border-left-color:var(--danger,#b3261e);background:#fffbfa}
+.agent-studio .ag-act.is-error .ag-act-ic{background:rgba(179,38,30,.1);color:var(--danger,#b3261e)}
+.agent-studio .ag-act.is-error .ag-act-ic::before{content:"!"}
+.agent-studio .ag-act-body{flex:1 1 auto;min-width:0;display:flex;align-items:baseline;gap:6px}
+.agent-studio .ag-act-name{flex:none;font-weight:600;font-size:12px;color:var(--ink,#1f2a28)}
+.agent-studio .ag-act-res{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--ink-3,#5b6b68)}
+.agent-studio .ag-act.is-error .ag-act-name,.agent-studio .ag-act.is-error .ag-act-res{color:var(--danger,#b3261e)}
+.agent-studio .ag-act.is-error .ag-act-res{white-space:normal;overflow-wrap:anywhere}
+.agent-studio .ag-act-st{flex:none;padding:1px 6px;border-radius:999px;font-size:10.5px;line-height:1.5;font-weight:600;color:var(--ink-3,#5b6b68);background:var(--bg,#f4f7f6);border:1px solid var(--line-2,#edf2f1)}
+.agent-studio .ag-act.is-ok .ag-act-st{color:var(--brand-700,#00594d);background:var(--tint,rgba(0,126,108,.08));border-color:rgba(0,126,108,.18)}
+.agent-studio .ag-act.is-running .ag-act-st{color:var(--brand-600,#006b5c);background:var(--tint,rgba(0,126,108,.08));border-color:rgba(0,126,108,.24)}
+.agent-studio .ag-act.is-error .ag-act-st{color:var(--danger,#b3261e);background:rgba(179,38,30,.07);border-color:rgba(179,38,30,.24)}
+.agent-studio .ag-act-caret{flex:none;width:6px;height:6px;margin-left:2px;border-right:1.5px solid var(--ink-4,#8a9996);border-bottom:1.5px solid var(--ink-4,#8a9996);transform:rotate(-45deg);transition:transform .18s ease}
+.agent-studio .ag-act[open] .ag-act-caret{transform:rotate(45deg)}
+.agent-studio .ag-act-detail{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:0 8px 7px;padding:6px 8px;border:1px dashed var(--line,#e3ecea);border-radius:6px;background:var(--bg,#f6f9f8);font-size:11px;color:var(--ink-3,#5b6b68)}
+.agent-studio .ag-act-k{color:var(--ink-4,#8a9996)}
+.agent-studio .ag-act-code{font:11px/1.5 var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace);color:var(--ink-2,#3d4b49);background:#fff;padding:1px 6px;border:1px solid var(--line-2,#edf2f1);border-radius:4px;overflow-wrap:anywhere}
+.agent-studio .ag-act-v{color:var(--ink-2,#3d4b49)}
+.agent-studio .ag-act.is-error .ag-act-v{color:var(--danger,#b3261e);font-weight:600}
+
+/* 空状态：一键成稿引导 */
+.agent-studio .ag-empty-wrap{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px dashed rgba(0,126,108,.28);border-radius:var(--r-m,10px);background:linear-gradient(180deg,#fff,#f5fbf9)}
+#panel .agent-studio .ag-empty-wrap .ag-empty{color:var(--ink-3,#5b6b68);font-size:12px;line-height:1.65}
+.agent-studio .ag-empty-acts{display:flex;flex-wrap:wrap;gap:6px}
+#panel .agent-studio .ag-empty-go{display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 11px;font-size:12px;font-weight:600;color:#fff;background:var(--brand,#007e6c);border-color:var(--brand,#007e6c);border-radius:var(--r-s,8px);box-shadow:0 1px 2px rgba(0,126,108,.22)}
+#panel .agent-studio .ag-empty-go:hover:not(:disabled){color:#fff;background:var(--brand-600,#006b5c);border-color:var(--brand-600,#006b5c)}
+#panel .agent-studio .ag-empty-alt{height:30px;padding:0 10px;font-size:12px;color:var(--brand-600,#006b5c);background:#fff;border-color:rgba(0,126,108,.26)}
+
+/* 310px 右栏与窄屏：按钮可换行且完整可达 */
+.agent-studio .ag-actions{gap:6px}
+.agent-studio .ag-actions button{min-width:0;max-width:100%}
+@media (max-width:420px){
+  .agent-studio .ag-actions button{flex:1 1 calc(50% - 6px)}
+  .agent-studio .ag-act-res{white-space:normal;overflow-wrap:anywhere}
+  .agent-studio .ag-skill-chip{max-width:112px}
+}
+
+@keyframes ag-spin{to{transform:rotate(360deg)}}

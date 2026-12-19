@@ -412,7 +412,7 @@ function plainText(v){
   return stripBase64(String(v==null?'':v))
     .replace(/<br\s*\/?>/gi,' ')
     .replace(/<[^>]*>/g,'')
-    .replace(/&nbsp;/g,' ')
+    .replace(/&nbsp;/g,' ').replace(/&gt;/g,'>').replace(/&lt;/g,'<').replace(/&amp;/g,'&')
     .replace(/\s+/g,' ')
     .trim();
 }

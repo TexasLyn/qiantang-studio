@@ -3,7 +3,7 @@ import {wizard} from './wizard.js'
 import {batch} from './batch.js'
 import {request,parseLink,role,srcOf,block} from './model.js'
 import {ingest,imageItem,restorePage} from './import.js'
-import {testAI,analyze,layout,config} from './ai.js'
+import {testAI,analyze,layout,config,discoverModels,probeAgent,rememberChoice,currentModel} from './ai.js'
 import {backup,build,bundle,copyRich,uploadImages} from './delivery.js'
 import {btn} from './view.js'
 
@@ -179,23 +179,121 @@ function oldDownloads(api){
   })
 }
 function settings(api,after){
-  modal('AI 接口',`<label>算力来源<select id="provider"><option value="newapi" ${api.state.newapi?'':'disabled'}>New API · ${esc(api.state.newapi||'服务器未配置')}</option><option value="direct">自定义 OpenAI 兼容接口</option><option value="magpie" ${api.state.magpie?'':'disabled'}>Magpie · ${esc(api.state.magpie||'服务器未配置')}</option></select></label>
+  modal('Agent 模型与连接',`<label>算力来源<select id="provider"><option value="newapi" ${api.state.newapi?'':'disabled'}>New API · ${esc(api.state.newapi||'服务器未配置')}</option><option value="direct">自定义 OpenAI 兼容接口</option><option value="magpie" ${api.state.magpie?'':'disabled'}>Magpie · ${esc(api.state.magpie||'服务器未配置')}</option></select></label>
+  <div id="server"><div class="ai-toolbar"><input id="modelSearch" type="search" placeholder="搜索模型名称或服务商" autocomplete="off" aria-label="搜索模型"><button type="button" data-a="refreshModels">刷新</button></div>
+  <div id="modelList" class="ai-models" role="listbox" aria-label="可用模型"></div><p id="modelState" class="ai-state"></p></div>
   <div id="direct"><label>API 地址<input id="endpoint" placeholder="https://…/v1" value="${esc(config.url)}"></label>
   <label>模型名称<input id="model" value="${esc(config.model)}"></label><label>API Key<input autocomplete="off" type="password" id="key"></label>
   <p>浏览器直连，需接口允许跨域。密钥只在当前页面使用，刷新后清除。切换地址需重填密钥。</p></div>
-  <label><input id="vision" type="checkbox" ${config.vision?'checked':''}> 视觉模型 · 分析时一并发送试题图片</label>`+actions(main('set','保存设置')+btn('test','测试连接'))+'<p id="testResult"></p>')
+  <label>每轮 Token 预算<select id="agentBudget"><option value="64000">64,000 · 单段编辑</option><option value="128000">128,000 · 试卷成稿</option><option value="256000">256,000 · 长卷分析</option></select></label>
+  <label><input id="vision" type="checkbox" ${config.vision?'checked':''}> 视觉模型 · 分析时一并发送试题图片</label>`+actions(main('set','保存设置')+btn('test','测试连接')+btn('probe','检测 Agent 工具调用'))+'<p id="testResult"></p><p id="testMeta" class="ai-state"></p><p id="probeResult" class="ai-state"></p>')
+  $('#agentBudget').value=String(config.budget)
   $('#provider').value=config.provider
   $('#key').value=config.key
-  $('#endpoint').oninput=()=>$('#key').value=''
-  const toggle=()=>$('#direct').hidden=$('#provider').value!=='direct'
-  $('#provider').onchange=toggle;toggle()
-  const read=()=>({provider:$('#provider').value,key:$('#key').value.trim(),model:$('#model').value.trim(),url:$('#endpoint').value.trim(),vision:$('#vision').checked})
-  on('set',()=>{Object.assign(config,read());closeDialog();api.render();api.toast('AI 设置已更新');after?.()})
+  let details=new Map(),revision=0
+  function invalidate(){
+    revision++
+    for(const key of ['testResult','testMeta','probeResult'])say(key,'')
+  }
+  function resetDirect(){
+    token++;models=[];picked='';fallback='';details.clear()
+    invalidate();render();say('modelState','')
+  }
+  $('#endpoint').oninput=()=>{$('#key').value='';resetDirect()}
+  $('#key').oninput=resetDirect
+  $('#model').oninput=()=>{picked=$('#model').value.trim();invalidate();render()}
+  const gen=epoch
+  let models=[],fallback='',picked=String(config.selectedModel||''),token=0
+  // 服务端会话只带 selectedModel，不带浏览器密钥、地址和手输 model。
+  const session=()=>{
+    const s={provider:$('#provider').value,key:$('#key').value.trim(),model:$('#model').value.trim(),url:$('#endpoint').value.trim(),vision:$('#vision').checked}
+    return s.provider==='direct'?{...s,selectedModel:''}:{provider:s.provider,vision:s.vision,selectedModel:picked}
+  }
+  const say=(id,text,cls)=>{const el=$('#'+id);if(el){el.textContent=text;el.className='ai-state'+(cls?' is-'+cls:'')}}
+  const labelFor=id=>details.get(id)?.name||id
+  function option(m){
+    const meta=details.get(m),title=labelFor(m)
+    const badges=[m===fallback?'默认':'',meta?.tools?'工具':'',meta?.vision?'视觉':'',meta?.context?Math.round(meta.context/1000)+'K':''].filter(Boolean).join(' · ')
+    return `<button type="button" role="option" aria-selected="${m===picked}" class="ai-model${m===picked?' is-on':''}" data-a="pickModel" data-v="${esc(m)}"><span>${esc(title)}${title!==m?'<small>'+esc(m)+'</small>':''}</span><i>${esc(badges)}</i></button>`
+  }
+  const render=()=>{
+    const q=($('#modelSearch').value||'').trim().toLowerCase()
+    const shown=models.filter(m=>!q||(labelFor(m)+' '+m).toLowerCase().includes(q))
+    $('#modelList').innerHTML=shown.length
+      ?shown.map(option).join('')
+      :`<p class="ai-empty">${models.length?'没有匹配的模型':'点击刷新获取可用模型，直连也可以手动填写'}</p>`
+    on('pickModel',v=>{
+      invalidate()
+      picked=v
+      if($('#provider').value==='direct')$('#model').value=v
+      render();say('modelState','已选 '+labelFor(v)+' · 保存后生效','ok')
+    })
+  }
+  const discover=async()=>{
+    const provider=$('#provider').value
+    if(provider==='direct'&&!$('#endpoint').value.trim())return say('modelState','请先填写 API 地址','warn')
+    const mine=++token
+    say('modelState','正在发现模型…')
+    try{
+      const res=await discoverModels(AbortSignal.timeout(30000),session())
+      if(mine!==token||gen!==epoch||!dialog.open)return
+      models=(Array.isArray(res?.models)?res.models:[]).filter(m=>typeof m==='string'&&m.trim())
+      fallback=typeof res?.defaultModel==='string'?res.defaultModel:''
+      details=new Map((res.details||[]).map(m=>[m.id,m]))
+      if(fallback&&!models.includes(fallback))models.unshift(fallback)
+      if(provider==='direct')picked=$('#model').value.trim()
+      else if(!picked)picked=fallback
+      if(picked&&models.includes(picked))models=[picked,...models.filter(m=>m!==picked)]
+      render()
+      say('modelState',models.length+' 个模型 · '+(picked?'已选 '+labelFor(picked):'请选择模型')+' · 能力由服务商标注，请实测工具调用',models.length?'ok':'warn')
+    }catch(e){
+      if(mine!==token||gen!==epoch||!dialog.open)return
+      models=[];fallback='';render()
+      say('modelState','模型发现失败：'+(e.message||e)+'。可点刷新重试，或改用自定义直连。','bad')
+    }
+  }
+  const toggle=()=>{
+    const provider=$('#provider').value
+    $('#direct').hidden=provider!=='direct'
+    $('#direct').after($('#server'))
+  }
+  $('#provider').onchange=()=>{
+    token++;invalidate();details.clear()
+    models=[];fallback=''
+    picked=$('#provider').value===config.provider?String(config.selectedModel||''):''
+    $('#modelSearch').value=''
+    toggle();render();say('modelState','');say('probeResult','')
+    if($('#provider').value!=='direct')discover()
+  }
+  $('#modelSearch').oninput=()=>{render();$('#modelList').scrollTop=0}
+  toggle();render()
+  if($('#provider').value!=='direct')discover()
+  on('refreshModels',()=>discover())
+  on('set',()=>{
+    const s=session()
+    if(s.provider!=='direct'&&!picked&&api.state[s.provider]==='自动选择')throw Error('请先选择模型')
+    const selected=s.provider==='direct'?s.model:picked
+    Object.assign(config,{budget:Number($('#agentBudget').value),displayName:labelFor(selected),provider:s.provider,vision:s.vision,selectedModel:s.provider==='direct'?'':picked})
+    if(s.provider==='direct')Object.assign(config,{key:s.key,model:s.model,url:s.url})
+    rememberChoice()
+    closeDialog();api.render();api.toast('AI 设置已更新');after?.()
+  })
   on('test',async()=>{
-    const result=$('#testResult')
+    const stamp=revision,result=$('#testResult'),started=performance.now()
     result.textContent='正在连接…'
-    try{await testAI(AbortSignal.timeout(30000),read());result.textContent='连接成功'}
-    catch(e){result.textContent='连接失败，请检查接口和模型。'+e.message}
+    say('testMeta','')
+    try{await testAI(AbortSignal.timeout(30000),session());if(gen!==epoch||stamp!==revision)return;result.textContent='连接成功';say('testMeta','基础连接就绪 · '+Math.round(performance.now()-started)+' ms','ok')}
+    catch(e){if(gen!==epoch||stamp!==revision)return;result.textContent='连接失败，请检查接口和模型。'+e.message;say('testMeta','基础连接未就绪','bad')}
+  })
+  on('probe',async()=>{
+    const stamp=revision,out=$('#probeResult'),started=performance.now()
+    out.textContent='正在检测 Agent 工具调用…'
+    try{
+      const r=await probeAgent(AbortSignal.timeout(45000),session())
+      if(gen!==epoch||stamp!==revision)return
+      out.className='ai-state is-ok'
+      out.textContent='Agent 工具调用就绪 · '+(Number.isFinite(r?.ms)?Math.round(r.ms):Math.round(performance.now()-started))+' ms · '+(r?.stream?'流式':'非流式')
+    }catch(e){if(gen!==epoch||stamp!==revision)return;out.className='ai-state is-bad';out.textContent='Agent 工具调用失败：'+(e.message||e)}
   })
 }
 function review(api,result){
@@ -220,11 +318,11 @@ function review(api,result){
   })
 }
 async function generate(api,kind,targetId){
-  if(config.provider==='direct'&&(!config.url||!config.model))return settings(api)
+  if(!currentModel(api.state)||config.provider==='direct'&&!config.url)return settings(api)
   const analysis=kind==='analyze', target=api.doc.blocks.find(b=>b.id===targetId)
   if(!analysis&&(!target||!('body' in target||'text' in target)))throw Error('请先在画布选中一个文字段落')
   const ask=analysis?('发送试题区的文字'+(config.vision?'和图片':'')+'，生成分题考点。'):'发送选中段落文字，生成排版建议。'
-  modal('确认 AI 处理','<p>'+ask+' 使用 '+esc(config.provider==='direct'?config.model:config.provider+' · '+api.state[config.provider])+'。</p>'+main('send','开始生成'))
+  modal('确认 AI 处理','<p>'+ask+' 使用 '+esc(config.provider==='direct'?config.model:config.provider+' · '+(config.selectedModel||api.state[config.provider]))+'。</p>'+main('send','开始生成'))
   on('send',()=>busy('AI 正在生成',(_,signal)=>analysis?analyze(api.doc,signal):layout(target,signal),result=>{
     if(analysis){
       review(api,result)

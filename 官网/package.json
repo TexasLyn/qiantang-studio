@@ -7,9 +7,11 @@
   },
   "scripts": {
     "start": "node server.js",
+    "start:magpie": "node local-magpie.js",
+    "check:magpie": "node tests/magpie-live.cjs",
     "test": "node --test tests/*.test.js",
     "check:browser": "node tests/flow.cjs && node tests/interactions.cjs && node tests/backup.cjs && node tests/wizard.cjs && node tests/recovery.cjs && node tests/partial.cjs && node tests/checks.cjs && npm run check:agent",
-    "check:agent": "node tests/agent.cjs && node tests/agent-safety.cjs"
+    "check:agent": "node tests/agent.cjs && node tests/agent-safety.cjs && node tests/model-picker.cjs"
   },
   "dependencies": {
     "fflate": "0.8.4",

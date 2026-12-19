@@ -6,12 +6,12 @@ process.chdir(root)
 fs.mkdirSync('output/playwright',{recursive:true})
 const html=process.env.QTH_SAMPLE||'',folder=html.replace(/\.html?$/i,'_files'),qthPdf=process.env.QTH_PDF||''
 const pass=randomBytes(24).toString('hex')
-async function run(fn,unthemed=false){
+async function run(fn,unthemed=false,provider={},keep=false){
  const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'studio-check-'))
  const pdf=qthPdf?path.resolve(qthPdf):path.join(temp,'synthetic.pdf')
  if(!qthPdf)require('./sample.cjs').generatePdf(pdf)
  const server=spawn(process.execPath,['官网/server.js'],{
-   env:{PORT:'0',QTH_DATA:temp,ADMIN_PASSWORD:pass},stdio:['ignore','pipe','inherit']
+   env:{...provider,PORT:'0',QTH_DATA:temp,ADMIN_PASSWORD:pass},stdio:['ignore','pipe','inherit']
  })
  try{
  const addr=await new Promise((resolve,reject)=>{
@@ -44,7 +44,8 @@ async function run(fn,unthemed=false){
  finally{await b.close()}
  }finally{
    if(server.exitCode===null)await new Promise(done=>{server.once('exit',done);server.kill()})
-   fs.rmSync(temp,{recursive:true,force:true})
+   if(keep)console.log('Isolated test data',temp)
+   else fs.rmSync(temp,{recursive:true,force:true})
  }
 }
 module.exports=run
