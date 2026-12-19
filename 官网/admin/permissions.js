@@ -109,6 +109,16 @@ export function classifyEditRisk(edits, doc) {
       }
     } else if (name === 'move_block') {
       if (args.id) movedBlocks.add(args.id);
+    } else if (name === 'import_material_to_draft') {
+      const existingPages = (doc?.blocks || []).reduce((n, b) => n + (b.type === 'gallery' ? (b.items?.length || 0) : 0), 0);
+      if (existingPages > 0) {
+        reasons.push({
+          id: args.materialId || 'material',
+          action: 'import_material',
+          targetLabel: args.name || '资料库文件',
+          summary: `将资料「${args.name || args.materialId}」导入当前已有图页的文章画布`
+        });
+      }
     }
   }
 

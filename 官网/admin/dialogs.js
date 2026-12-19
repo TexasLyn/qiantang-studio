@@ -1,4 +1,5 @@
 import {showChecks,checkSummary} from './check-panel.js'
+import {openMaterialPreview} from './materials-ui.js'
 import {wizard} from './wizard.js'
 import {batch} from './batch.js'
 import {request,parseLink,role,srcOf,block} from './model.js'
@@ -431,6 +432,12 @@ export async function openDialog(name,api,opts={}){
         })
         return
       }
+      case 'materialPreview':return openMaterialPreview(opts.material,{
+        modal,on,closeDialog,draftId:api.id,threadId:opts.threadId||'',initialPage:opts.page||1,
+        onCite:(mat,page)=>api.citeMaterial?.(mat,page),
+        onChanged:()=>api.refreshMaterials?.(),
+        toast:api.toast
+      })
       case 'checks':return checks(api)
       case 'drafts':return draftBox(api)
       case 'logout':

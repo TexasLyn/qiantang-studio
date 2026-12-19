@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import {join,extname} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {gateway,handleAgent,SKILL_SLUGS,resolveProvider,providerLabel,discoverModels} from './services.js'
+import {initMaterialsTable,handleMaterialsRoute} from './materials-service.js'
 
 const root=fileURLToPath(new URL('.',import.meta.url)), env=process.env
 const data=env.QTH_DATA||join(root,'.data'), port=Number(env.PORT||8260)
@@ -23,6 +24,7 @@ CREATE TABLE IF NOT EXISTS papers(id TEXT PRIMARY KEY, rev INTEGER, updated INTE
 CREATE TABLE IF NOT EXISTS audit(id TEXT, rev INTEGER, time INTEGER, action TEXT);
 CREATE TABLE IF NOT EXISTS agent_threads(id TEXT PRIMARY KEY, draft_id TEXT NOT NULL, title TEXT, updated INTEGER NOT NULL, body TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_agent_threads_draft ON agent_threads(draft_id, updated DESC);`)
+initMaterialsTable(db)
 const sessions=new Map(), attempts=new Map()
 const mime={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.woff2':'font/woff2','.png':'image/png','.svg':'image/svg+xml','.wasm':'application/wasm','.pdf':'application/pdf','.jpg':'image/jpeg','.webp':'image/webp'}
 function fail(status,message){throw Object.assign(Error(message),{status})}
@@ -108,6 +110,10 @@ const server=http.createServer(async(req,res)=>{
       }
     }
     if(!admin)fail(401,'登录已失效，请在新标签页登录后重试')
+    if(path.startsWith('/api/materials')){
+      const handled=await handleMaterialsRoute(req,res,{db,dataDir:data,read,send,fail,hash})
+      if(handled!==false)return
+    }
     if(method==='GET'){
       if(/^\/admin\/[\w-]+\.(css|js)$/.test(path))return file(join(root,path))
       if(legacy.includes(path.slice(8))&&path.startsWith('/legacy/'))return file(join(root,'../公众号编辑器/js',path.slice(8)))

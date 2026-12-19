@@ -1,12 +1,15 @@
 import {fresh,block,role,pages,request,label} from './model.js'
 import {transact} from './commands.js'
 import {createAgent} from './agent.js'
+import {renderMaterialsTree} from './materials-ui.js'
+import {uploadMaterial,moveMaterialScope,copyMaterialScope,deleteMaterial,SCOPE_LABELS,isSupportedMaterialFile} from './materials.js'
 import {btn,toolbar,canvas,tree,workflow} from './view.js'
 import {config,restoreChoice} from './ai.js'
 import {openDialog,closeDialog,preview} from './dialogs.js'
 
 const paper=$('#paper'),menu=$('#menu'),picker=$('#files')
 let version=0, agent, doc, id, rev, state, selected, side='outline', panel='flow'
+let materials=[], matScope='all', matQuery='', matUploads=[]
 let past=[],future=[],typing=null,edited=0,saved=0,pending,timer,msgTimer,group='',drag,range,openSeq=0
 function toast(message){
   const e=$('#toast')
@@ -16,13 +19,45 @@ function toast(message){
 function mark(){
   for(const el of $$('[data-id]'))el.classList.toggle('selected',el.dataset.id===selected)
 }
-function sidebar(){
+function renderTree(){
+  if(side==='materials'){
+    const search=$('#mat-search')
+    const focused=search&&document.activeElement===search
+    const pos=focused?[search.selectionStart,search.selectionEnd]:null
+    $('#tree').innerHTML=renderMaterialsTree({materials,scope:matScope,query:matQuery,uploads:matUploads})
+    if(pos&&$('#mat-search')){$('#mat-search').focus({preventScroll:true});$('#mat-search').setSelectionRange(...pos)}
+    return
+  }
   $('#tree').innerHTML=tree(doc,side)
+}
+function sidebar(){
+  renderTree()
   if(panel==='ai')agent.paint()
   else $('#panel').innerHTML=workflow(doc,{...state,live:state.drafts.find(x=>x.id===id)?.live})
   for(const el of $$('.tabs button'))el.classList.toggle('active',[panel,side].includes(el.dataset.a))
   $('#stats').textContent=doc.blocks.length+' 个模块 · '+pages(doc).length+' 页图片 · '+doc.pdfs.length+' 份 PDF'
   mark()
+}
+async function uploadMaterialsToLibrary(fileList){
+  const list=Array.from(fileList||[])
+  if(!list.length)return
+  await save().catch(()=>{})
+  const scope=matScope==='public'?'public':matScope==='temp'?'temp':'draft'
+  for(const f of list){
+    if(!isSupportedMaterialFile(f)){toast('不支持的文件格式：'+f.name);continue}
+    const upId=uid('up')
+    const rec={id:upId,name:f.name,status:'上传中…'}
+    matUploads.push(rec);if(side==='materials')renderTree()
+    try{
+      const res=await uploadMaterial(f,{
+        scope,draftId:id,threadId:agent.threadId,
+        onProgress:m=>{rec.status=m;if(side==='materials')renderTree()}
+      })
+      toast(res.duplicate?`「${res.material.name}」已存在`:`已添加到${SCOPE_LABELS[res.material.scope]}资料`)
+      await agent.syncMaterials()
+    }catch(err){toast(f.name+' 上传失败：'+(err.message||err))}
+    finally{matUploads=matUploads.filter(x=>x.id!==upId);if(side==='materials')renderTree()}
+  }
 }
 function render(){
   typing=null;range=null
@@ -161,6 +196,10 @@ const api={
   get selection(){const b=selectedBlock();return b?{id:b.id,role:b.role,type:b.type,label:label(b),text:range&&paper.contains(range.commonAncestorContainer)?range.toString().slice(0,800):''}:null},
   showPreview:out=>preview(api,out),
   commit(next,expected,message='已应用本轮修改，可撤销'){replace(next,expected,message)},
+  onMaterialsUpdated(list){materials=Array.isArray(list)?list:[];if(side==='materials')renderTree()},
+  refreshMaterials:()=>agent.syncMaterials(),
+  openMaterialPreview(material,page=1){openDialog('materialPreview',api,{material,page,threadId:agent.threadId})},
+  citeMaterial(mat,page){panel='ai';agent.addMaterialRef(mat,page);sidebar();$('#agent-prompt')?.focus()},
   dispatch,undo:()=>travel(),save,mutate,toast,render,jumpTo,selectedBlock,insertBlock,openDraft,adoptNew,applyLayout,
   newDraft:exam=>adoptNew(fresh(exam)),
   adoptImport(next,expected=version){replace(next,expected,'已导入素材，可撤销');side=pages(next).length?'pages':'outline';sidebar()},
@@ -231,12 +270,50 @@ async function act(a,v,e){
   if(['pageLeft','pageRight','removePage','pageGroup'].includes(a)){
     const [key,dest]=v.split('|');return movePage(key,a,dest)
   }
-  if(['flow','ai','outline','pages'].includes(a)){
-    const left=['outline','pages'].includes(a)
+  if(['flow','ai','outline','pages','materials'].includes(a)){
+    const left=['outline','pages','materials'].includes(a)
     if(left)side=a;else panel=a
     collapse();document.body.classList.remove('focus')
     if(innerWidth<=1060)document.body.classList.add(left?'left-open':'right-open')
+    if(a==='materials')agent.syncMaterials()
     sidebar();return
+  }
+  if(a==='matScope'){matScope=v||'all';renderTree();return}
+  if(a==='matPreview'){
+    const m=materials.find(x=>x.id===v)
+    if(m)api.openMaterialPreview(m,1)
+    return
+  }
+  if(a==='matCite'){
+    const m=materials.find(x=>x.id===v)
+    if(m)api.citeMaterial(m)
+    return
+  }
+  if(a==='matMenu'){
+    const m=materials.find(x=>x.id===v)
+    if(!m)return
+    const opts=[
+      ['matPreview','预览与重命名',m.id],
+      ['matCite','@ 引用到 AI 对话',m.id]
+    ]
+    if(m.scope!=='draft')opts.push(['matMove','移至本稿资料',m.id+'|draft'])
+    if(m.scope!=='public')opts.push(['matMove','移至公共资料',m.id+'|public'])
+    if(m.scope!=='public')opts.push(['matCopy','复制到公共资料',m.id+'|public'])
+    if(m.scope!=='draft')opts.push(['matCopy','复制到本稿资料',m.id+'|draft'])
+    opts.push(['matDelete','删除资料',m.id,'danger'])
+    return popup(e,opts)
+  }
+  if(a==='matMove'||a==='matCopy'){
+    const [mid,target]=String(v||'').split('|')
+    const fn=a==='matMove'?moveMaterialScope:copyMaterialScope
+    const res=await fn(mid,target,{sourceDraftId:id,sourceThreadId:agent.threadId,draftId:id,threadId:agent.threadId})
+    await agent.syncMaterials()
+    return toast(res.duplicate?'目标作用域已存在相同文件':`${a==='matMove'?'已移至':'已复制到'}${SCOPE_LABELS[target]}资料`)
+  }
+  if(a==='matDelete'){
+    await deleteMaterial(v,{draftId:id,threadId:agent.threadId})
+    await agent.syncMaterials()
+    return toast('已删除资料')
   }
   switch(a){
     case 'save':await save();return toast(rev?'已保存':'暂无改动')
@@ -427,8 +504,21 @@ function bind(){
     $$('.dragging,.over').forEach(el=>el.classList.remove('dragging','over'))
   }
   document.addEventListener('dragend',clearDrop)
+  $('#tree').addEventListener('input',e=>{
+    if(e.target.id==='mat-search'){matQuery=e.target.value;renderTree()}
+  })
+  $('#tree').addEventListener('change',e=>{
+    if(e.target.id==='mat-upload-input'){
+      const files=[...e.target.files];e.target.value=''
+      if(files.length)uploadMaterialsToLibrary(files)
+    }
+  })
   document.addEventListener('dragover',e=>{
-    if(e.dataTransfer.types.includes('Files')){e.preventDefault();$('#drop').hidden=false}
+    if(e.dataTransfer.types.includes('Files')){
+      if(e.target.closest('#right')&&panel==='ai'){e.preventDefault();$('#drop').hidden=true;return}
+      if(e.target.closest('#left')&&side==='materials'){e.preventDefault();$('#drop').hidden=true;return}
+      e.preventDefault();$('#drop').hidden=false
+    }
     if(!drag)return
     e.preventDefault()
     $$('.over').forEach(el=>el.classList.remove('over'))
@@ -436,6 +526,14 @@ function bind(){
   })
   document.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('#drop').hidden=true})
   document.addEventListener('drop',e=>{
+    if(e.dataTransfer.files.length){
+      if(e.target.closest('#right')&&panel==='ai'){e.preventDefault();clearDrop();return}
+      if(e.target.closest('#left')&&side==='materials'){
+        e.preventDefault();clearDrop()
+        uploadMaterialsToLibrary(e.dataTransfer.files)
+        return
+      }
+    }
     const dest=e.target.closest('[data-group],[data-id]')
     const key=dest?.dataset.group||dest?.dataset.id
     const source=drag

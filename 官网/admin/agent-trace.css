@@ -90,6 +90,58 @@
 .ag-turn-meta{font-size:11px;color:var(--ink-4);font-variant-numeric:tabular-nums}
 .ag-turn-acts{display:inline-flex;gap:5px}
 
+/* 通用对话内交互卡（ask_user 协议渲染） */
+.ag-ix-card{border-color:rgba(0,126,108,.3);background:#FAFCFB}
+.ag-ix-done{padding:8px 10px;gap:6px;background:var(--bg);border-color:var(--line-2)}
+.ag-ix-done.is-ok{background:#F5FBF9;border-color:rgba(0,126,108,.18)}
+.ag-ix-intro{font-size:12px;color:var(--ink-3);line-height:1.55}
+.ag-ix-fields{display:flex;flex-direction:column;gap:10px}
+.ag-ix-field{display:flex;flex-direction:column;gap:4px}
+.ag-ix-label{font-size:12px;font-weight:600;color:var(--ink)}
+.ag-req{margin-left:3px;font-style:normal;color:var(--danger)}
+.ag-ix-desc{font-size:11.5px;color:var(--ink-3);line-height:1.45}
+.ag-ix-opts{display:flex;flex-direction:column;gap:4px}
+#panel .agent-studio .ag-ix-opt{display:flex;align-items:flex-start;gap:7px;padding:6px 8px;border:1px solid var(--line-2);border-radius:var(--r-s);background:#fff;cursor:pointer;transition:border-color .14s ease,background-color .14s ease}
+#panel .agent-studio .ag-ix-opt:hover{border-color:rgba(0,126,108,.35);background:#F7FBFA}
+#panel .agent-studio .ag-ix-opt:has(input:checked){border-color:var(--brand);background:var(--tint)}
+.ag-ix-opt input[type=radio],.ag-ix-opt input[type=checkbox]{margin:3px 0 0;flex:none;accent-color:var(--brand)}
+.ag-ix-opt-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ag-ix-opt-top{display:flex;align-items:center;gap:5px;min-width:0}
+.ag-ix-opt-top b{font-size:12.5px;font-weight:500;color:var(--ink);line-height:1.35}
+.ag-ix-opt-body small{font-size:11px;color:var(--ink-3);line-height:1.4}
+.ag-ix-badge{flex:none;padding:0 5px;border-radius:999px;font-style:normal;font-size:10px;background:var(--bg);color:var(--ink-3);border:1px solid var(--line-2)}
+.ag-ix-input,.ag-ix-textarea{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:var(--r-s);background:#fff;color:var(--ink);font:12.5px/1.5 var(--sans)}
+.ag-ix-input:focus,.ag-ix-textarea:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 2px rgba(0,126,108,.12)}
+#panel .agent-studio .ag-ix-check{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2);cursor:pointer}
+.ag-ix-check input{accent-color:var(--brand)}
+.ag-ix-err{font-size:11.5px;color:var(--danger)}
+.ag-ix-empty{font-size:11.5px;color:var(--ink-4);padding:4px 0}
+.ag-ix-summary{display:flex;flex-direction:column;gap:3px;font-size:11.5px}
+.ag-ix-sum-row{display:flex;gap:6px;align-items:baseline}
+.ag-ix-sum-row em{flex:none;font-style:normal;color:var(--ink-4)}
+.ag-ix-sum-row span{color:var(--ink-2);font-weight:500;overflow-wrap:anywhere}
+
+/* 资料引用溯源芯片 */
+.ag-citations{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding-top:2px}
+.ag-cite-k{font-size:11px;color:var(--ink-4)}
+#panel .agent-studio .ag-cite-chip{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;background:var(--bg);border:1px solid var(--line);font-size:11.5px;color:var(--brand-700);max-width:100%}
+#panel .agent-studio .ag-cite-chip:hover{background:var(--tint);border-color:var(--brand)}
+#panel .agent-studio .ag-cite-chip span{min-width:0;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 附件芯片交互与内联上传进度条、AI 独立拖拽蒙层 */
+.ag-uploads{display:flex;flex-direction:column;gap:4px}
+.ag-up-row{display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:var(--r-s);background:var(--bg);font-size:11.5px;color:var(--ink-2)}
+.ag-up-row b{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.ag-up-row em{flex:none;font-style:normal;color:var(--brand-600);font-size:11px}
+#panel .agent-studio .ag-chip-scope{font-size:10.5px;font-weight:600;color:var(--brand-600);padding:0 3px;border-radius:4px}
+#panel .agent-studio .ag-chip-scope:hover{background:rgba(0,126,108,.12)}
+#panel .agent-studio .ag-chip-open{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:inherit}
+#panel .agent-studio .ag-chip-open:hover{text-decoration:underline}
+#panel .agent-studio .ag-u-tag.is-link{cursor:pointer;color:var(--brand-700)}
+#panel .agent-studio .ag-u-tag.is-link:hover{background:var(--tint);border-color:rgba(0,126,108,.3)}
+.ag-pop-sec{padding:5px 8px 2px;font-size:10.5px;font-weight:600;color:var(--ink-4)}
+.ag-drop-hint{position:absolute;inset:8px;z-index:45;display:flex;align-items:center;justify-content:center;padding:20px;border:2px dashed var(--brand);border-radius:var(--r-m);background:rgba(244,250,248,.92);color:var(--brand-700);font-size:13px;font-weight:600;text-align:center;pointer-events:none}
+
 @keyframes ag-spin{to{transform:rotate(360deg)}}
 @keyframes ag-pulse{0%,100%{opacity:1}50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){

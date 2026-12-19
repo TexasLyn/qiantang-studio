@@ -2,7 +2,9 @@
    采用三区常驻骨架 + 按 item.id / callId 局部增量更新，彻底消除流式输出期间全量 innerHTML 重建导致的焦点丢失与闪烁。 */
 
 import { renderMarkdown } from './markdown-view.js';
+import { renderInteractionCard } from './interactions.js';
 import { PERMISSION_MODES } from './permissions.js';
+import { SCOPE_LABELS, ACCEPTED_MATERIAL_EXTS } from './materials.js';
 
 const tx = s => esc(s == null ? '' : String(s));
 const at = s => tx(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -24,12 +26,20 @@ export const TOOL_LABELS = {
   move_block: '移动组件',
   batch_edit: '批量编辑',
   update_meta: '更新文章信息',
-  list_assets: '查看素材',
+  list_assets: '查看画布素材',
   read_exam_pages: '读取试卷页',
   read_page: '读取单页',
   insert_image: '引用图片',
   move_page: '调整页序',
   import_pdf: '导入 PDF',
+  list_materials: '列出资料',
+  search_materials: '检索资料',
+  get_material_info: '查看资料信息',
+  read_material: '读取资料',
+  inspect_material_visual: '查看视觉页面',
+  cite_material: '引用资料来源',
+  import_material_to_draft: '导入资料入稿',
+  ask_user: '向用户询问',
   validate_document: '稿件预检',
   get_document_diff: '核对改动',
   render_preview: '生成预览',
@@ -105,6 +115,18 @@ function renderApprovalCard(turnId, approval) {
   `</div>`;
 }
 
+function renderCitations(citations) {
+  if (!Array.isArray(citations) || !citations.length) return '';
+  return `<div class="ag-citations">` +
+    `<span class="ag-cite-k">参考来源</span>` +
+    citations.map(c =>
+      `<button type="button" class="ag-cite-chip" data-a="agentOpenCitation" data-v="${at(c.id + '|' + (c.page || ''))}" title="${at(c.excerpt || c.label)}">` +
+        `${ic('file', 11)}<span>${tx(c.label || c.name)}</span>` +
+      `</button>`
+    ).join('') +
+  `</div>`;
+}
+
 function renderDiffCard(turn) {
   const diffs = turn.diff || [];
   if (!diffs.length) return '';
@@ -117,12 +139,14 @@ function renderDiffCard(turn) {
     }
     return '';
   }
-
   if (state === 'discarded') {
     return `<div class="ag-inline-note">已放弃本轮 ${diffs.length} 处修改提案</div>`;
   }
   if (state === 'expired') {
     return `<div class="ag-inline-note">此历史提案已过期（共 ${diffs.length} 处修改记录）</div>`;
+  }
+  if (state === 'conflict') {
+    return `<div class="ag-inline-note is-warn">⚠ ${tx(turn.conflictReason || '草稿版本已更新，该历史提案已锁定失效，避免覆盖当前内容')}</div>`;
   }
   if (state === 'reverted') {
     return `<div class="ag-inline-note">已撤销本轮全部 ${diffs.length} 处修改</div>`;
@@ -218,12 +242,14 @@ export function createAgentRenderer(panel) {
   let barTitleEl = null;
   let modeBtnEl = null;
   let modelBtnEl = null;
+  let uploadsEl = null;
   let chipsEl = null;
   let promptEl = null;
   let sendBtnEl = null;
   let stopBtnEl = null;
   let liveStatusEl = null;
   let popoverEl = null;
+  let dropHintEl = null;
 
   function ensureShell() {
     if (mounted && panel.querySelector('.agent-studio')) return;
@@ -242,16 +268,20 @@ export function createAgentRenderer(panel) {
         `</div>` +
         `<div class="ag-stream" id="agent-log" aria-live="polite"></div>` +
         `<div class="ag-composer">` +
+          `<div class="ag-uploads" hidden></div>` +
           `<div class="ag-chips" hidden></div>` +
-          `<textarea id="agent-prompt" rows="2" placeholder="输入需求，输入 / 调用技能…" aria-label="向 AI 描述需求"></textarea>` +
+          `<textarea id="agent-prompt" rows="2" placeholder="输入需求，@ 引用资料或组件，/ 调用技能…" aria-label="向 AI 描述需求"></textarea>` +
           `<div class="ag-composer-bar">` +
-            `<label class="ag-icon-btn ag-attach" title="附带试卷 PDF">${ic('upload', 14)}<input type="file" id="agent-pdf" accept="application/pdf"></label>` +
+            `<label class="ag-icon-btn ag-attach" title="上传参考资料（PDF/图片/Word/MD/TXT，不插入画布）">${ic('upload', 14)}<input type="file" id="agent-files" multiple accept="${ACCEPTED_MATERIAL_EXTS}"></label>` +
+            `<input type="file" id="agent-pdf" accept="application/pdf" hidden>` +
+            `<button type="button" class="ag-icon-btn" data-a="agentRefMenu" title="引用资料或组件 (@)">@</button>` +
             `<button type="button" class="ag-icon-btn" data-a="agentSkillMenu" title="选择技能 (/)">/</button>` +
             `<span class="ag-live-status"></span>` +
             `<button type="button" class="ag-stop-btn" data-a="agentStop" hidden>${ic('x', 13)}停止</button>` +
             `<button type="button" class="ag-send-btn" data-a="agentSend" title="发送 (Enter)">${ic('publish', 13)}发送</button>` +
           `</div>` +
         `</div>` +
+        `<div class="ag-drop-hint" hidden>松开上传为 AI 参考资料（不会自动插入画布）</div>` +
         `<div class="ag-popover" hidden></div>` +
       `</div>`;
     mounted = true;
@@ -259,18 +289,24 @@ export function createAgentRenderer(panel) {
     barTitleEl = panel.querySelector('.ag-thread-title');
     modeBtnEl = panel.querySelector('.ag-mode-pill');
     modelBtnEl = panel.querySelector('.ag-model-pill');
+    uploadsEl = panel.querySelector('.ag-uploads');
     chipsEl = panel.querySelector('.ag-chips');
     promptEl = panel.querySelector('#agent-prompt');
     sendBtnEl = panel.querySelector('.ag-send-btn');
     stopBtnEl = panel.querySelector('.ag-stop-btn');
     liveStatusEl = panel.querySelector('.ag-live-status');
     popoverEl = panel.querySelector('.ag-popover');
+    dropHintEl = panel.querySelector('.ag-drop-hint');
   }
 
   function autoResizePrompt() {
     if (!promptEl) return;
     promptEl.style.height = 'auto';
     promptEl.style.height = Math.min(140, Math.max(44, promptEl.scrollHeight)) + 'px';
+  }
+
+  function setDragActive(on) {
+    if (dropHintEl) dropHintEl.hidden = !on;
   }
 
   function renderEmptyState(isExam) {
@@ -288,7 +324,7 @@ export function createAgentRenderer(panel) {
     return `<div class="ag-welcome">` +
       `<div class="ag-welcome-mark">${ic('sparkle', 18)}</div>` +
       `<h4>钱塘化韵 AI 工作台</h4>` +
-      `<p>可直接描述编辑需求、附带试卷 PDF，或选中画布段落后局部润色与化学式校对。</p>` +
+      `<p>可拖入 PDF、Word、图片或 Markdown 作为参考资料（不污染画布），输入 @ 引用资料或组件。</p>` +
       `<div class="ag-starters">` +
         hints.map(([label, val]) =>
           `<button type="button" class="ag-starter" data-a="agentHint" data-v="${at(val)}">${tx(label)}</button>`
@@ -304,6 +340,13 @@ export function createAgentRenderer(panel) {
     const metas = [];
     if (item.skillHint) metas.push(`<span class="ag-u-tag">/${tx(item.skillHint)}</span>`);
     if (item.fileName) metas.push(`<span class="ag-u-tag">${ic('file', 11)}${tx(item.fileName)}</span>`);
+    for (const ref of item.references || []) {
+      if (ref.kind === 'material') {
+        metas.push(`<button type="button" class="ag-u-tag is-link" data-a="agentOpenCitation" data-v="${at(ref.id + '|')}">${ic('file', 11)}@${tx(ref.label)}</button>`);
+      } else if (ref.kind === 'block') {
+        metas.push(`<button type="button" class="ag-u-tag is-link" data-a="jump" data-v="${at(ref.id)}">@${tx(ref.label)}</button>`);
+      }
+    }
     if (item.selectionLabel) metas.push(`<span class="ag-u-tag">所选：${tx(item.selectionLabel)}</span>`);
     el.innerHTML =
       (metas.length ? `<div class="ag-u-metas">${metas.join('')}</div>` : '') +
@@ -318,7 +361,9 @@ export function createAgentRenderer(panel) {
     el.innerHTML =
       `<div class="ag-turn-trace"></div>` +
       `<div class="ag-turn-approvals"></div>` +
+      `<div class="ag-turn-interactions"></div>` +
       `<div class="ag-md"></div>` +
+      `<div class="ag-turn-citations"></div>` +
       `<div class="ag-turn-changes"></div>` +
       `<div class="ag-turn-error"></div>` +
       `<div class="ag-turn-footer"></div>`;
@@ -330,7 +375,6 @@ export function createAgentRenderer(panel) {
     const running = turn.status === 'running' || turn.status === 'waiting';
     el.classList.toggle('is-running', running);
 
-    // 1. 紧凑执行轨迹（保留用户已展开的 <details open> 状态）
     const traceHost = el.querySelector('.ag-turn-trace');
     const traceSig = JSON.stringify(turn.steps.map(s => [s.callId, s.status, s.summary, s.durationMs])) + '|' + running;
     if (force || traceHost.dataset.sig !== traceSig) {
@@ -348,7 +392,6 @@ export function createAgentRenderer(panel) {
       }
     }
 
-    // 2. 权限确认卡（协作模式高风险拦截）
     const apprHost = el.querySelector('.ag-turn-approvals');
     const apprSig = JSON.stringify(turn.approvals || []);
     if (force || apprHost.dataset.sig !== apprSig) {
@@ -356,7 +399,14 @@ export function createAgentRenderer(panel) {
       apprHost.innerHTML = (turn.approvals || []).map(a => renderApprovalCard(turn.id, a)).join('');
     }
 
-    // 3. 流式 Markdown / 化学式正文（只更新正文节点，完全不动其他 DOM）
+    // 通用交互卡（仅在结构/状态/错误变化时重建，不打断用户填写中的表单）
+    const ixHost = el.querySelector('.ag-turn-interactions');
+    const ixSig = JSON.stringify((turn.interactions || []).map(ix => [ix.id, ix.status, ix.error || '', ix.display || []]));
+    if (force || ixHost.dataset.sig !== ixSig) {
+      ixHost.dataset.sig = ixSig;
+      ixHost.innerHTML = (turn.interactions || []).map(ix => renderInteractionCard(turn.id, ix)).join('');
+    }
+
     const mdHost = el.querySelector('.ag-md');
     const mdText = turn.text || '';
     if (force || mdHost.dataset.raw !== mdText) {
@@ -364,10 +414,16 @@ export function createAgentRenderer(panel) {
       mdHost.innerHTML = mdText ? renderMarkdown(mdText) : '';
     }
 
-    // 4. 修改提案 / Diff 审阅卡（保留已展开的子 diff 状态）
+    const citeHost = el.querySelector('.ag-turn-citations');
+    const citeSig = JSON.stringify(turn.citations || []);
+    if (force || citeHost.dataset.sig !== citeSig) {
+      citeHost.dataset.sig = citeSig;
+      citeHost.innerHTML = renderCitations(turn.citations);
+    }
+
     const diffHost = el.querySelector('.ag-turn-changes');
     const diffSig = JSON.stringify([
-      turn.changeState, turn.canUndo, turn.canRevert,
+      turn.changeState, turn.conflictReason || '', turn.canUndo, turn.canRevert,
       turn.revertedIds || [],
       turn.selectedDiffIds || null,
       (turn.diff || []).map(d => [d.id, d.label, d.before.length, d.after.length])
@@ -382,7 +438,6 @@ export function createAgentRenderer(panel) {
       }
     }
 
-    // 5. 异常恢复卡
     const errHost = el.querySelector('.ag-turn-error');
     const errSig = `${turn.status}|${turn.error || ''}`;
     if (force || errHost.dataset.sig !== errSig) {
@@ -390,7 +445,6 @@ export function createAgentRenderer(panel) {
       errHost.innerHTML = renderTurnError(turn);
     }
 
-    // 6. 底部轻量元信息与导出快捷按钮
     const footHost = el.querySelector('.ag-turn-footer');
     const footSig = `${turn.status}|${turn.stepCount}|${turn.usage?.total_tokens || 0}|${turn.usage?.estimated ? 1 : 0}|${turn.hasExport ? 1 : 0}`;
     if (force || footHost.dataset.sig !== footSig) {
@@ -412,7 +466,18 @@ export function createAgentRenderer(panel) {
     modelBtnEl.title = `当前模型：${modelLabel}（点击切换）`;
     modelBtnEl.classList.toggle('is-unset', !vm.model);
 
-    // 上下文与附件芯片（空时彻底隐藏，零占位）
+    // 内联上传进度（无弹窗打断）
+    const uploads = vm.uploads || [];
+    const upSig = JSON.stringify(uploads);
+    if (uploadsEl.dataset.sig !== upSig) {
+      uploadsEl.dataset.sig = upSig;
+      uploadsEl.innerHTML = uploads.map(u =>
+        `<div class="ag-up-row"><span class="ag-spin"></span><b>${tx(u.name)}</b><em>${tx(u.status)}</em></div>`
+      ).join('');
+      uploadsEl.hidden = !uploads.length;
+    }
+
+    // 上下文、@ 引用与附件芯片（空时彻底隐藏，零占位）
     const chips = [];
     if (vm.selection && vm.useSelection) {
       chips.push(`<span class="ag-chip" title="本次对话参考当前选区"><em>所选</em><span>${tx(vm.selection)}</span><button type="button" data-a="agentMuteSelection" aria-label="忽略选区">×</button></span>`);
@@ -423,6 +488,26 @@ export function createAgentRenderer(panel) {
     if (vm.fileName) {
       chips.push(`<span class="ag-chip ag-file"><em>PDF</em><span>${tx(vm.fileName)}</span><button type="button" data-a="agentDetach" aria-label="移除 PDF">×</button></span>`);
     }
+    for (const ref of vm.references || []) {
+      if (ref.kind === 'material') {
+        const sc = SCOPE_LABELS[ref.scope] || ref.scope;
+        chips.push(
+          `<span class="ag-chip is-brand" data-ref-id="${at(ref.id)}">` +
+            `<button type="button" class="ag-chip-scope" data-a="agentChipScope" data-v="${at(ref.id)}" title="点击调整资料作用域">${tx(sc)}▾</button>` +
+            `<button type="button" class="ag-chip-open" data-a="agentOpenCitation" data-v="${at(ref.id + '|' + (ref.page || ''))}" title="点击预览 ${at(ref.label)}">@${tx(ref.label)}</button>` +
+            `<button type="button" data-a="agentRemoveRef" data-v="${at('material:' + ref.id)}" aria-label="移除引用">×</button>` +
+          `</span>`
+        );
+      } else if (ref.kind === 'block') {
+        chips.push(
+          `<span class="ag-chip">` +
+            `<button type="button" class="ag-chip-open" data-a="jump" data-v="${at(ref.id)}">@${tx(ref.label)}</button>` +
+            `<button type="button" data-a="agentRemoveRef" data-v="${at('block:' + ref.id)}" aria-label="移除引用">×</button>` +
+          `</span>`
+        );
+      }
+    }
+
     const chipHtml = chips.join('');
     if (chipsEl.dataset.sig !== chipHtml) {
       chipsEl.dataset.sig = chipHtml;
@@ -430,7 +515,6 @@ export function createAgentRenderer(panel) {
       chipsEl.hidden = !chips.length;
     }
 
-    // 仅在输入值外部清空或填入提示词时同步，绝不打断用户正在键入的内容
     if (promptEl && promptEl.value !== vm.input) {
       promptEl.value = vm.input;
       autoResizePrompt();
@@ -497,8 +581,8 @@ export function createAgentRenderer(panel) {
       const rect = anchor.getBoundingClientRect();
       const topSpace = rect.top - studioRect.top;
       const bottomSpace = studioRect.bottom - rect.bottom;
-      popoverEl.style.left = Math.max(8, Math.min(rect.left - studioRect.left, studioRect.width - 248)) + 'px';
-      if (bottomSpace >= 180 || bottomSpace >= topSpace) {
+      popoverEl.style.left = Math.max(8, Math.min(rect.left - studioRect.left, studioRect.width - 252)) + 'px';
+      if (bottomSpace >= 190 || bottomSpace >= topSpace) {
         popoverEl.style.top = (rect.bottom - studioRect.top + 4) + 'px';
         popoverEl.style.bottom = 'auto';
       } else {
@@ -520,5 +604,5 @@ export function createAgentRenderer(panel) {
     itemNodes.clear();
   }
 
-  return { render, autoResizePrompt, showPopover, hidePopover, resetMount };
+  return { render, autoResizePrompt, setDragActive, showPopover, hidePopover, resetMount };
 }
