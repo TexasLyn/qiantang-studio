@@ -304,7 +304,7 @@ function quickCheckDraft(doc){
     }
   }
   const warnings=[...scan,...extra].slice(0,3)
-  return warnings.length?{ok:false,warnings}:{ok:true}
+  return warnings.length?{ok:false,warnings}:{ok:true,verified:true,blockCount:Array.isArray(doc?.blocks)?doc.blocks.length:0}
 }
 
 // 每一轮只编辑独立副本。运行时无法从工具参数指定文件路径、网络目标或编辑权限。
