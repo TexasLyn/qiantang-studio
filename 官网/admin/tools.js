@@ -209,6 +209,15 @@ function readBlock(b,format='markup'){
           richRuns.items=sliced.map(it=>parseRichRuns(it))
           plainFields.items=sliced.map(it=>limit(richToPlain(it),1000))
         }
+      }else if(b.type==='table'&&k==='rows'&&Array.isArray(v)){
+        const rows=v.slice(0,60)
+        const cellText=(c,fmt)=>typeof c==='string'?limit(fmt==='plain'?richToPlain(c):richToMarkup(c),1000):c
+        if(rows.some(r=>Array.isArray(r)&&r.some(c=>typeof c==='string'&&hasRichStyle(c))))styledFields.push('rows')
+        fields[k]=rows.map(r=>Array.isArray(r)?r.map(c=>cellText(c,format)):r)
+        if(format==='runs'){
+          richRuns.rows=rows.map(r=>Array.isArray(r)?r.map(c=>typeof c==='string'?parseRichRuns(c):c):r)
+          plainFields.rows=rows.map(r=>Array.isArray(r)?r.map(c=>cellText(c,'plain')):r)
+        }
       }else{
         fields[k]=v.slice(0,60)
       }
