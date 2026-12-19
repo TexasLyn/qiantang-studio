@@ -3,19 +3,25 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.14"
+    "node": ">=22.19.0"
   },
   "scripts": {
     "start": "node server.js",
     "start:magpie": "node local-magpie.js",
+    "build:vendor": "node scripts/build-vendor.mjs",
     "check:magpie": "node tests/magpie-live.cjs",
     "test": "node --test tests/*.test.js",
     "check:browser": "node tests/flow.cjs && node tests/interactions.cjs && node tests/backup.cjs && node tests/wizard.cjs && node tests/recovery.cjs && node tests/partial.cjs && node tests/checks.cjs && npm run check:agent",
     "check:agent": "node tests/agent.cjs && node tests/agent-safety.cjs && node tests/model-picker.cjs && node tests/agent-p1.cjs && node tests/agent-p2.cjs"
   },
   "dependencies": {
+    "@earendil-works/pi-agent-core": "1.10.0",
+    "@earendil-works/pi-ai": "1.10.0",
     "fflate": "0.8.4",
     "pdfjs-dist": "5.6.205",
     "qrcode-generator": "2.0.4"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
   }
 }

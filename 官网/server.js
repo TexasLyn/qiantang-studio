@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import {join,extname} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {gateway,handleAgent,SKILL_SLUGS,resolveProvider,providerLabel,discoverModels} from './services.js'
+import {handlePiStream} from './pi-gateway.js'
 import {initMaterialsTable,handleMaterialsRoute} from './materials-service.js'
 
 const root=fileURLToPath(new URL('.',import.meta.url)), env=process.env
@@ -34,8 +35,8 @@ async function read(req,max=4e6){
   for await(const chunk of req){n+=chunk.length;if(n>max) fail(413,'文件过大，请拆分导入');chunks.push(chunk)}
   return Buffer.concat(chunks)
 }
-async function json(req){
-  const b=await read(req)
+async function json(req,max=4e6){
+  const b=await read(req,max)
   try{return JSON.parse(b)}catch{fail(400,'无法读取请求')}
 }
 const asset=/^[a-f0-9]{64}\.(jpg|png|webp|pdf)$/
@@ -72,7 +73,8 @@ const server=http.createServer(async(req,res)=>{
   try{
     const origin=env.PUBLIC_ORIGIN||'http://'+req.headers.host
     if(!env.PUBLIC_ORIGIN&&!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host))fail(403,'未知站点')
-    if(method!=='GET'&&(req.headers.origin!==origin||req.headers['x-studio']!=='1'))fail(403,'请从本站操作')
+    const validCsrf=req.headers['x-studio']==='1'||(path==='/api/stream'&&req.headers.authorization==='Bearer qth-studio')
+    if(method!=='GET'&&(req.headers.origin!==origin||!validCsrf))fail(403,'请从本站操作')
     const sid=req.headers.cookie?.match(/(?:^|; )qth=([\w-]+)/)?.[1]
     const admin=sessions.get(sid)>Date.now()
     if(path==='/api/login'&&method==='POST'){
@@ -117,6 +119,7 @@ const server=http.createServer(async(req,res)=>{
     if(method==='GET'){
       if(/^\/admin\/[\w-]+\.(css|js)$/.test(path))return file(join(root,path))
       if(legacy.includes(path.slice(8))&&path.startsWith('/legacy/'))return file(join(root,'../公众号编辑器/js',path.slice(8)))
+      if(path==='/vendor/pi-agent-core.js')return file(join(root,'vendor/pi-agent-core.js'))
       if(Object.hasOwn(vendors,path))return file(join(root,'node_modules',vendors[path]))
       if(/^\/pdf\/(build|cmaps|standard_fonts|wasm)\/[\w.-]+$/.test(path))return file(join(root,'node_modules/pdfjs-dist',path.slice(5)))
       if(path.startsWith('/media/')&&asset.test(path.slice(7)))return file(filePath(path.slice(7)))
@@ -175,6 +178,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(method==='POST'){
       if(path==='/api/agent')return await handleAgent(res,await json(req),send)
+      if(path==='/api/stream')return await handlePiStream(res,await json(req,18*1024*1024),send)
       if(path==='/api/logout'){sessions.delete(sid);res.setHeader('Set-Cookie','qth=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict');return send({ok:true})}
       if(path==='/api/media'){
         const b=await read(req,80*1024*1024)

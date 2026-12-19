@@ -1,0 +1,18 @@
+{
+  "generatedBy": "scripts/build-vendor.mjs",
+  "output": "vendor/pi-agent-core.js",
+  "bytes": 94988,
+  "sha256": "fe29707d793c3be671aeed3a3952270b9b6a6a474ebcaf0d6915a611f2158ce5",
+  "packages": {
+    "@earendil-works/pi-agent-core": {
+      "version": "1.10.0",
+      "license": "MIT"
+    },
+    "@earendil-works/pi-ai": {
+      "version": "1.10.0",
+      "license": "MIT",
+      "scope": "core-utils-only"
+    }
+  },
+  "inputCount": 86
+}

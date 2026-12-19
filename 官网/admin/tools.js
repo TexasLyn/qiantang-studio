@@ -102,6 +102,8 @@ export const READ_ONLY_TOOLS=new Set([
   'list_materials','search_materials','get_material_info','read_material','inspect_material_visual','cite_material'
 ])
 
+export const MUTATING_TOOLS=new Set([...editNames,'batch_edit','import_material_to_draft'])
+
 export const tools=Object.entries(specs).map(([name,[description,properties={},required]])=>({
   type:'function',function:{name,description,parameters:object(properties,required)}
 }))
@@ -193,6 +195,7 @@ export function createSession({
   base,version,selection,file,draftId='',threadId='',
   loadSkill,progress,assertCurrent,
   permissionMode,getPermissionMode,requestApproval,requestInteraction,confirmRisk,
+  preAuthorized=false,
   visionEnabled=false
 }){
   let doc=base, output=null, imported=false, diffFor=base, changes=[]
@@ -392,12 +395,14 @@ export function createSession({
         guard()
         const mat=info.material
         if(!['pdf','png','jpg','webp'].includes(mat.ext))throw Error('仅支持将 PDF 或图片导入文章画布')
-        const auth=await gateway.authorize([{name:'import_material_to_draft',args:{materialId:mat.id,name:mat.name}}],doc)
-        guard()
-        if(!auth.approved){
-          deniedReasons.push(auth.reason)
-          if(auth.abort)throw new DOMException(auth.reason,'AbortError')
-          return {ok:false,denied:true,error:auth.reason}
+        if(!preAuthorized){
+          const auth=await gateway.authorize([{name:'import_material_to_draft',args:{materialId:mat.id,name:mat.name}}],doc)
+          guard()
+          if(!auth.approved){
+            deniedReasons.push(auth.reason)
+            if(auth.abort)throw new DOMException(auth.reason,'AbortError')
+            return {ok:false,denied:true,error:auth.reason}
+          }
         }
         const fileObj=await fetchMaterialAsFile(mat,signal)
         guard()
@@ -441,12 +446,14 @@ export function createSession({
           if(!e||!editNames.includes(e.name))throw Error('不允许这个编辑命令')
           checkArgs(e.name,e.args)
         }
-        const auth=await gateway.authorize(edits,doc)
-        guard()
-        if(!auth.approved){
-          deniedReasons.push(auth.reason)
-          if(auth.abort)throw new DOMException(auth.reason,'AbortError')
-          return {ok:false,denied:true,error:auth.reason}
+        if(!preAuthorized){
+          const auth=await gateway.authorize(edits,doc)
+          guard()
+          if(!auth.approved){
+            deniedReasons.push(auth.reason)
+            if(auth.abort)throw new DOMException(auth.reason,'AbortError')
+            return {ok:false,denied:true,error:auth.reason}
+          }
         }
         const result=transact(doc,name,args,{version,expectedVersion:version,source:'agent',canWrite:true})
         // 只有两个栏目在本轮均被改写才可重新分栏。保留原文和页序，与本步共享撤销点。

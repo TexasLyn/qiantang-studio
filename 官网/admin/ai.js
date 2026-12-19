@@ -1,5 +1,5 @@
 import {request,role,srcOf} from './model.js'
-import {runAgent} from './runtime.js'
+import {runPiAgent} from './pi-adapter.js'
 
 export const config={provider:'direct',url:'',model:'',selectedModel:'',key:'',vision:false,instruction:'',budget:128000}
 // 刷新页面后只恢复同一标签页选择的服务端模型。请求时服务端仍校验可选项。
@@ -53,15 +53,22 @@ export async function discoverModels(signal,session=config){
 export async function probeAgent(signal,session=config){
   const start=performance.now(),receipt=crypto.randomUUID().slice(0,8)
   let called=false,stream=true
-  const result=await runAgent({
-    messages:[{role:'user',content:'请调用 studio_probe 一次并且仅一次，获取回执后原样回复回执字符串。不要猜测。'}],
+  const useServer=session.provider==='magpie'||session.provider==='newapi'
+  const result=await runPiAgent({
+    messages:[
+      {role:'system',content:'你是钱塘化韵工具调用诊断助手。请直接调用提供的诊断工具获取回执，并原样回复回执字符串。'},
+      {role:'user',content:'请调用 studio_probe（读取本次诊断的回执字符串）一次并且仅一次，获取回执后原样回复回执字符串。不要猜测。'}
+    ],
     tools:[{type:'function',function:{name:'studio_probe',description:'读取本次诊断的回执字符串',parameters:{type:'object',properties:{},additionalProperties:false}}}],
-    signal,maxSteps:2,maxTokens:5000,timeoutMs:45000,
-    request:async(payload,s)=>{
-      const r=await completionRequest({...payload,max_tokens:Math.min(768,payload.max_tokens)},s,session)
-      stream=stream&&!!r.headers.get('content-type')?.includes('text/event-stream')
-      return r
-    },
+    sessionConfig:session,
+    signal,maxSteps:2,maxTokens:24000,timeoutMs:45000,
+    ...(useServer?{}:{
+      request:async(payload,s)=>{
+        const r=await completionRequest({...payload,max_tokens:Math.min(768,payload.max_tokens||768)},s,session)
+        stream=stream&&!!r.headers.get('content-type')?.includes('text/event-stream')
+        return r
+      }
+    }),
     execute:async(name,args)=>{
       if(called||name!=='studio_probe'||Object.keys(args).length)throw Error('诊断工具调用不正确')
       called=true

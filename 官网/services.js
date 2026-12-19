@@ -245,7 +245,9 @@ function extractModels(parsed) {
       details.push({id,name:normalizeModelId(item.display_name)||id,
         tools:typeof item.tool_call==='boolean'?item.tool_call:undefined,
         vision:Array.isArray(item.modalities?.input)?item.modalities.input.includes('image'):undefined,
-        context:Number.isSafeInteger(item.context_window)?item.context_window:undefined})
+        reasoning:typeof item.reasoning==='boolean'?item.reasoning:undefined,
+        context:Number.isSafeInteger(item.context_window)?item.context_window:undefined,
+        maxOutputTokens:Number.isSafeInteger(item.max_output_tokens)?item.max_output_tokens:undefined})
     }
     if (models.length >= MAX_MODEL_OPTIONS) break
   }

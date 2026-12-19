@@ -1,8 +1,8 @@
-import { runAgent } from './runtime.js';
+import { runPiAgent } from './pi-adapter.js';
 import { createAgentRenderer } from './agent-renderer.js';
-import { createSession, outline, tools, READ_ONLY_TOOLS } from './tools.js';
+import { createSession, outline, tools, READ_ONLY_TOOLS, MUTATING_TOOLS } from './tools.js';
 import { mergeSelectedChanges, revertSelectedChanges } from './commands.js';
-import { PERMISSION_MODES, normalizePermissionMode } from './permissions.js';
+import { PERMISSION_MODES, normalizePermissionMode, createPermissionGateway } from './permissions.js';
 import { validateInteractionSubmission, collectInteractionFormValues } from './interactions.js';
 import {
   uploadMaterial, listMaterials, moveMaterialScope,
@@ -98,39 +98,6 @@ function summarizeResult(name, result) {
   if (name === 'load_skill') return '规范已加载';
   if (name === 'render_preview' || name === 'export_wechat_html') return (result?.images || 0) + ' 张图';
   return '已完成';
-}
-
-function compactStaleReadResults(messages) {
-  const assistantIndices = [];
-  for (let i = 0; i < messages.length; i++) {
-    if (messages[i].role === 'assistant') assistantIndices.push(i);
-  }
-  if (assistantIndices.length < 3) return messages;
-  const cutoff = assistantIndices[assistantIndices.length - 2];
-  const readCallNames = new Map();
-  for (let i = 0; i < cutoff; i++) {
-    const m = messages[i];
-    if (m.role === 'assistant' && Array.isArray(m.tool_calls)) {
-      for (const c of m.tool_calls) {
-        if (READ_ONLY_TOOLS.has(c.function?.name)) readCallNames.set(c.id, c.function.name);
-      }
-    }
-  }
-  if (!readCallNames.size) return messages;
-  return messages.map((m, idx) => {
-    if (idx >= cutoff || m.role !== 'tool') return m;
-    const toolName = readCallNames.get(m.tool_call_id);
-    if (!toolName || typeof m.content !== 'string' || m.content.length <= 3200) return m;
-    return {
-      ...m,
-      content: JSON.stringify({
-        compacted: true,
-        tool: toolName,
-        originalChars: m.content.length,
-        note: '该较早的只读工具返回已自动折叠以节省上下文，如需核对细节可再次调用该工具。'
-      })
-    };
-  });
 }
 
 export function createAgent(api) {
@@ -554,6 +521,11 @@ export function createAgent(api) {
     let applied = false;
     let currentExecCtx = null;
 
+    const onBeforeUnload = () => {
+      if (active?.ctrl === ctrl) abortActive();
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+
     try {
       await api.save();
       assertCurrent();
@@ -584,6 +556,44 @@ export function createAgent(api) {
         refresh();
       }
 
+      const requestHighRiskApproval = ({ items }) => new Promise(resolve => {
+        const apprId = uid('appr');
+        const record = { id: apprId, items, status: 'pending', reason: '' };
+        turn.approvals.push(record);
+        turn.status = 'waiting';
+        status = '等待确认高风险操作';
+        currentExecCtx?.pauseTimeout?.();
+        const onAbort = () => {
+          if (pendingApprovals.has(apprId)) {
+            pendingApprovals.delete(apprId);
+            record.status = 'denied';
+            record.reason = '任务已停止';
+            resolve({ approved: false, abort: true, reason: '任务已停止' });
+          }
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+        pendingApprovals.set(apprId, {
+          turnId,
+          resolve: answer => {
+            signal.removeEventListener('abort', onAbort);
+            pendingApprovals.delete(apprId);
+            record.status = answer.approved ? 'approved' : 'denied';
+            record.reason = answer.reason || '';
+            turn.status = 'running';
+            status = answer.approved ? '继续执行…' : '已拒绝，继续响应…';
+            currentExecCtx?.resumeTimeout?.();
+            paint();
+            resolve(answer);
+          }
+        });
+        paint();
+      });
+
+      const permissionGateway = createPermissionGateway({
+        getMode: () => currentThread.permissionMode,
+        requestApproval: requestHighRiskApproval
+      });
+
       const task = createSession({
         base,
         selection,
@@ -593,6 +603,7 @@ export function createAgent(api) {
         threadId: currentThread.id,
         loadSkill,
         assertCurrent,
+        preAuthorized: true,
         visionEnabled: !!sessionConfig.vision,
         getPermissionMode: () => currentThread.permissionMode,
         progress: text => {
@@ -601,38 +612,7 @@ export function createAgent(api) {
             refresh();
           }
         },
-        requestApproval: ({ items }) => new Promise(resolve => {
-          const apprId = uid('appr');
-          const record = { id: apprId, items, status: 'pending', reason: '' };
-          turn.approvals.push(record);
-          turn.status = 'waiting';
-          status = '等待确认高风险操作';
-          currentExecCtx?.pauseTimeout?.();
-          const onAbort = () => {
-            if (pendingApprovals.has(apprId)) {
-              pendingApprovals.delete(apprId);
-              record.status = 'denied';
-              record.reason = '任务已停止';
-              resolve({ approved: false, abort: true, reason: '任务已停止' });
-            }
-          };
-          signal.addEventListener('abort', onAbort, { once: true });
-          pendingApprovals.set(apprId, {
-            turnId,
-            resolve: answer => {
-              signal.removeEventListener('abort', onAbort);
-              pendingApprovals.delete(apprId);
-              record.status = answer.approved ? 'approved' : 'denied';
-              record.reason = answer.reason || '';
-              turn.status = 'running';
-              status = answer.approved ? '继续执行…' : '已拒绝，继续响应…';
-              currentExecCtx?.resumeTimeout?.();
-              paint();
-              resolve(answer);
-            }
-          });
-          paint();
-        }),
+        requestApproval: requestHighRiskApproval,
         requestInteraction: spec => new Promise(resolve => {
           const ixId = uid('ix');
           const record = { id: ixId, spec, status: 'pending', display: [], error: '' };
@@ -718,24 +698,57 @@ export function createAgent(api) {
         { role: 'user', content: prompt }
       ];
 
-      const result = await runAgent({
+      const useServerProxy = sessionConfig.provider === 'magpie' || sessionConfig.provider === 'newapi';
+      status = '模型思考中…';
+      refresh();
+
+      const result = await runPiAgent({
         messages,
         tools,
+        sessionConfig,
+        sessionId: currentThread.id,
         signal,
-        onEvent,
+        onEvent: ev => {
+          if (ev.type === 'usage') turn.stepCount++;
+          onEvent(ev);
+        },
         isReadOnly: name => READ_ONLY_TOOLS.has(name),
-        repairArguments: true,
         maxTokens: sessionConfig.budget || 128000,
         maxSteps: 16,
         timeoutMs: 240000,
-        request: (payload, s) => {
+        beforeToolCall: async ({ toolCall, pauseTimeout, resumeTimeout }) => {
           assertCurrent();
-          turn.stepCount++;
-          status = '模型思考中…';
-          refresh();
-          payload.messages = compactStaleReadResults(payload.messages);
-          return completionRequest(payload, s, sessionConfig);
+          if (!MUTATING_TOOLS.has(toolCall.name)) return undefined;
+          const args = toolCall.arguments || {};
+          let edits;
+          if (toolCall.name === 'batch_edit') {
+            edits = Array.isArray(args.edits) ? args.edits : [];
+          } else if (toolCall.name === 'import_material_to_draft') {
+            const mat = matById.get(args.materialId);
+            edits = [{ name: 'import_material_to_draft', args: { materialId: args.materialId, name: mat?.name || args.materialId } }];
+          } else {
+            edits = [{ name: toolCall.name, args }];
+          }
+          currentExecCtx = { pauseTimeout, resumeTimeout };
+          try {
+            const auth = await permissionGateway.authorize(edits, task.doc);
+            assertCurrent();
+            if (!auth.approved) {
+              return { block: true, reason: auth.reason, terminate: !!auth.abort };
+            }
+          } finally {
+            currentExecCtx = null;
+          }
+          return undefined;
         },
+        ...(useServerProxy ? {} : {
+          request: (payload, s) => {
+            assertCurrent();
+            status = '模型思考中…';
+            refresh();
+            return completionRequest(payload, s, sessionConfig);
+          }
+        }),
         execute: async (name, args, s, ctx) => {
           currentExecCtx = ctx;
           try {
@@ -843,6 +856,7 @@ export function createAgent(api) {
         : (e?.message || '任务执行异常');
       status = applied ? '已应用，保存失败' : signal.aborted ? '已取消' : '本轮未应用';
     } finally {
+      window.removeEventListener('beforeunload', onBeforeUnload);
       if (active?.ctrl === ctrl) active = null;
       if (currentThread === thread) {
         paint();

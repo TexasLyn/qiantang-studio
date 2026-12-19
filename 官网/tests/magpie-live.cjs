@@ -10,17 +10,32 @@ require('./harness.cjs')(async({p,pdf,shot,fs,temp})=>{
   })
   const calls=[],issues=new Set()
   p.on('request',r=>{
-    if(!r.url().endsWith('/api/agent'))return
+    const isPi=r.url().endsWith('/api/stream')
+    if(!isPi&&!r.url().endsWith('/api/agent'))return
     const body=r.postDataJSON()
-    assert.equal(body.selectedModel,MAGPIE_MODEL)
-    for(const m of body.messages)if(m.role==='tool'){
-      let result
-      try{result=JSON.parse(m.content)}catch{continue}
-      if(Array.isArray(result))for(const item of result)if(item?.code)issues.add(item.code)
+    if(isPi){
+      assert.equal(body.model?.id,MAGPIE_MODEL)
+      const msgs=body.context?.messages||[]
+      for(const m of msgs)if(m.role==='toolResult'){
+        const txt=(m.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('')
+        let result
+        try{result=JSON.parse(txt)}catch{continue}
+        if(Array.isArray(result))for(const item of result)if(item?.code)issues.add(item.code)
+      }
+      const tools=msgs.filter(m=>m.role==='assistant').flatMap(m=>(m.content||[]).filter(c=>c.type==='toolCall')).map(c=>c.name)
+      console.log('request',calls.length+1,'context',JSON.stringify(body).length,tools.slice(-5).join(','))
+      calls.push(tools)
+    }else{
+      assert.equal(body.selectedModel,MAGPIE_MODEL)
+      for(const m of body.messages)if(m.role==='tool'){
+        let result
+        try{result=JSON.parse(m.content)}catch{continue}
+        if(Array.isArray(result))for(const item of result)if(item?.code)issues.add(item.code)
+      }
+      const tools=body.messages.filter(m=>m.role==='assistant').flatMap(m=>m.tool_calls||[]).map(c=>c.function.name)
+      console.log('request',calls.length+1,'context',JSON.stringify(body).length,tools.slice(-5).join(','))
+      calls.push(tools)
     }
-    const tools=body.messages.filter(m=>m.role==='assistant').flatMap(m=>m.tool_calls||[]).map(c=>c.function.name)
-    console.log('request',calls.length+1,'context',JSON.stringify(body).length,tools.slice(-5).join(','))
-    calls.push(tools)
     assert(!/base64,|JVBERi0/.test(r.postData()))
   })
   const say=async text=>{
