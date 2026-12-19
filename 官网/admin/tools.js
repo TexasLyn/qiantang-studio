@@ -17,7 +17,7 @@ const str={type:'string'}, index={type:'integer',minimum:0}, bool={type:'boolean
 const posInt={type:'integer',minimum:1}
 const object=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false})
 const editNames=['insert_block','update_block','move_block','delete_block','duplicate_block','convert_block','update_download_card','insert_image','move_page','update_meta','edit_text_range','set_rich_runs']
-const props={type:'object',description:'仅使用组件 schema 中的可写参数。富文本字段支持安全行内标记（**加粗**、*斜体*、[u]下划线[/u]、[color=#hex]颜色[/color]、_{下标}、^{上标}、\\ce{}化学式、$...$公式），严禁原始 HTML。'}
+const props={type:'object',description:'p/h1/h2 正文直接用 text，无需查 schema。其他字段按组件规范。富文本字段支持安全行内标记（**加粗**、*斜体*、[u]下划线[/u]、[color=#hex]颜色[/color]、_{下标}、^{上标}、\\ce{}化学式、$...$公式），严禁原始 HTML。'}
 const edit=object({name:{type:'string',enum:editNames},args:{type:'object'}},['name','args'])
 const richStyleObj={
   type:'object',
@@ -63,11 +63,11 @@ const interactionField={
 
 const specs={
   get_document:['按组件 id 或 ids 数组批量读取正文和样式（优先用 ids 一次读取多个目标块以节省轮次），默认返回无损富文本标记；format="runs" 返回结构化片段与偏移。省略 id/ids 返回文章元数据与分页组件。',{id:str,ids:{type:'array',items:str,maxItems:12},offset:index,format:{type:'string',enum:['markup','runs','plain']}}],
-  get_outline:['当前组件顺序、类型、ID、角色和页数'],
+  get_outline:['当前组件顺序、类型、ID、角色和页数（大纲已随上下文提供，通常无需调用，仅在需要刷新时使用）'],
   get_selection:['当前所选组件及选中文字'],
   list_components:['发现可用品牌组件'],
   get_component_schema:['查询参数约束、场景、默认值、示例',{type:str},['type']],
-  insert_block:['插入组件，零基 index，缺省插到页脚之前。图片使用 insert_image。',{type:str,props,index},['type']],
+  insert_block:['插入组件，零基 index，缺省插到页脚之前。普通文字组件示例：{"type":"p","props":{"text":"正文"}}（h1/h2 同理，正文均用 text）。图片使用 insert_image。',{type:str,props,index},['type']],
   update_block:['按 ID 只更新指定属性，富文本字段支持安全标记与 \\ce{} 化学式；若仅需修改含样式段落中的局部片段，优先使用 edit_text_range 保留原有格式。',{id:str,props},['id','props']],
   edit_text_range:['对富文本字段的指定匹配片段（find）或纯文本偏移范围（start/end）进行局部替换或样式调整，严格保留未修改区间的全部原有格式。',{id:str,field:str,itemIndex:index,find:str,occurrence:{oneOf:[{type:'integer',minimum:1},{type:'string',enum:['all']}]},start:index,end:index,replace:str,style:richStyleObj,preserveStyle:bool},['id','field']],
   set_rich_runs:['直接写入结构化富文本片段数组 runs（用于精确控制加粗、颜色、上下标与换行）。',{id:str,field:str,itemIndex:index,runs:{type:'array',items:richRunItem,maxItems:2000}},['id','field','runs']],
@@ -78,7 +78,7 @@ const specs={
   convert_block:['在兼容文本组件间无损转换类型（p/h1/h2/callout/quote/preface/caption），保留内容、样式与位置。转换模板角色组件在协作模式下需确认。',{id:str,targetType:{type:'string',enum:['p','h1','h2','callout','quote','preface','caption']}},['id','targetType']],
   update_download_card:['更新文章资料下载卡的 HTTPS 链接与提取码（或传 clear=true 清空，清空现有链接在协作模式下需确认）。',{link:str,code:str,clear:bool}],
   discover_tools:['按分组或关键词动态发现并挂载未激活的扩展工具（如 materials 资料库工具、exam_media 试卷图页工具）。',{group:{type:'string',enum:['all','core','materials','exam_media','advanced_editor']},query:str}],
-  batch_edit:['原子批量编辑。每项包含 name 和 args，最多 80 项',{edits:{type:'array',items:edit,maxItems:80,minItems:1}},['edits']],
+  batch_edit:['原子批量编辑，最多 80 项。示例：{"edits":[{"name":"insert_block","args":{"type":"h2","props":{"text":"小标题"}}},{"name":"update_block","args":{"id":"<ID>","props":{"text":"改后正文"}}}]}',{edits:{type:'array',items:edit,maxItems:80,minItems:1}},['edits']],
   list_assets:['列出本稿画布内图片与旧版单份 PDF 附件的 assetId、分组与源页。',{offset:index}],
   read_exam_pages:['一次读取已导入画布的整组试题分页文字，默认 questions。仅当 nextOffset 非空时继续传 offset。',{group:{type:'string',enum:['questions','answers']},offset:index}],
   read_page:['按 assetId 读取已导入画布的一页试卷文字，不推测扫描件',{assetId:str,offset:index},['assetId']],
@@ -136,7 +136,8 @@ export const tools=Object.entries(specs).map(([name,[description,properties={},r
 const toolsByName=new Map(tools.map(t=>[t.function.name,t]))
 
 export function selectInitialTools({doc=null,materials=[],attachedFile=null}={}){
-  const activeGroups=['core','advanced_editor']
+  const activeGroups=['core']
+  if(doc?.exam!==false||attachedFile||materials?.length)activeGroups.push('advanced_editor')
   const hasGallery=Array.isArray(doc?.blocks)&&doc.blocks.some(b=>b.type==='gallery'||b.type==='image')
   if(doc?.exam||attachedFile||hasGallery)activeGroups.push('exam_media')
   if(Array.isArray(materials)&&materials.length>0)activeGroups.push('materials')
