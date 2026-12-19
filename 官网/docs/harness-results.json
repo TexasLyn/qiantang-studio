@@ -1,0 +1,1411 @@
+{
+  "model": "qoder-cn/dfmodel",
+  "baseline": "2e9e791",
+  "evaluation": "2ebaae3",
+  "variants": {
+    "minimal": [
+      {
+        "checks": {
+          "saved": true,
+          "title": true,
+          "headings": true,
+          "paragraphs": true,
+          "topics": true,
+          "pure": true
+        },
+        "ok": true,
+        "ms": 12083,
+        "total": 16506,
+        "uncached": 4346,
+        "peak": 3713,
+        "tools": 7,
+        "invalid": 0,
+        "schemas": 0
+      },
+      {
+        "checks": {
+          "saved": true,
+          "title": true,
+          "headings": true,
+          "paragraphs": true,
+          "topics": true,
+          "pure": true
+        },
+        "ok": true,
+        "ms": 11405,
+        "total": 16966,
+        "uncached": 4038,
+        "peak": 3886,
+        "tools": 7,
+        "invalid": 0,
+        "schemas": 0
+      }
+    ],
+    "skill": [
+      {
+        "checks": {
+          "saved": true,
+          "title": true,
+          "headings": true,
+          "paragraphs": true,
+          "topics": true,
+          "pure": true
+        },
+        "ok": true,
+        "ms": 8713,
+        "total": 14854,
+        "uncached": 4102,
+        "peak": 3278,
+        "tools": 7,
+        "invalid": 0,
+        "schemas": 0
+      },
+      {
+        "checks": {
+          "saved": true,
+          "title": true,
+          "headings": true,
+          "paragraphs": true,
+          "topics": true,
+          "pure": true
+        },
+        "ok": true,
+        "ms": 12091,
+        "total": 17430,
+        "uncached": 3478,
+        "peak": 3791,
+        "tools": 7,
+        "invalid": 0,
+        "schemas": 0
+      }
+    ],
+    "rules": [
+      {
+        "checks": {
+          "saved": true,
+          "title": true,
+          "headings": true,
+          "paragraphs": true,
+          "topics": true,
+          "pure": true
+        },
+        "ok": true,
+        "ms": 15344,
+        "total": 25682,
+        "uncached": 5970,
+        "peak": 5168,
+        "tools": 9,
+        "invalid": 0,
+        "schemas": 0
+      },
+      {
+        "checks": {
+          "saved": true,
+          "title": true,
+          "headings": true,
+          "paragraphs": false,
+          "topics": true,
+          "pure": true
+        },
+        "ok": false,
+        "ms": 41409,
+        "total": 70532,
+        "uncached": 11908,
+        "peak": 10734,
+        "tools": 12,
+        "invalid": 2,
+        "schemas": 0
+      }
+    ],
+    "protocol": [
+      {
+        "checks": {
+          "saved": true,
+          "title": true,
+          "headings": true,
+          "paragraphs": true,
+          "topics": true,
+          "pure": true
+        },
+        "ok": true,
+        "ms": 13905,
+        "total": 43191,
+        "uncached": 8631,
+        "peak": 7246,
+        "tools": 9,
+        "invalid": 0,
+        "schemas": 0
+      },
+      {
+        "checks": {
+          "saved": true,
+          "title": true,
+          "headings": true,
+          "paragraphs": true,
+          "topics": true,
+          "pure": true
+        },
+        "ok": true,
+        "ms": 18230,
+        "total": 60179,
+        "uncached": 10771,
+        "peak": 8328,
+        "tools": 11,
+        "invalid": 0,
+        "schemas": 0
+      }
+    ],
+    "full": [
+      {
+        "checks": {
+          "saved": true,
+          "title": true,
+          "headings": true,
+          "paragraphs": true,
+          "topics": true,
+          "pure": true
+        },
+        "ok": true,
+        "ms": 19191,
+        "total": 51817,
+        "uncached": 10217,
+        "peak": 9625,
+        "tools": 10,
+        "invalid": 0,
+        "schemas": 2
+      },
+      {
+        "checks": {
+          "saved": true,
+          "title": true,
+          "headings": true,
+          "paragraphs": true,
+          "topics": true,
+          "pure": true
+        },
+        "ok": true,
+        "ms": 14248,
+        "total": 36365,
+        "uncached": 7693,
+        "peak": 7364,
+        "tools": 8,
+        "invalid": 0,
+        "schemas": 2
+      }
+    ],
+    "candidate": [
+      {
+        "task": "article",
+        "total": 39896,
+        "uncached": 7256,
+        "peak": 6513,
+        "tools": 8,
+        "invalid": 0,
+        "interactions": 0,
+        "ms": 15325,
+        "retryRecovery": null,
+        "ok": true,
+        "checks": {
+          "saved": true,
+          "title": true,
+          "headings": true,
+          "paragraphs": true,
+          "topics": true,
+          "pure": true
+        },
+        "budget": true,
+        "schemas": 0
+      },
+      {
+        "task": "article",
+        "total": 36097,
+        "uncached": 7425,
+        "peak": 6934,
+        "tools": 7,
+        "invalid": 0,
+        "interactions": 0,
+        "ms": 13469,
+        "retryRecovery": null,
+        "ok": false,
+        "checks": {
+          "saved": true,
+          "title": true,
+          "headings": false,
+          "paragraphs": true,
+          "topics": true,
+          "pure": true
+        },
+        "budget": true,
+        "schemas": 0
+      }
+    ]
+  },
+  "instrumentedArticle": {
+    "checks": {
+      "saved": true,
+      "title": true,
+      "headings": true,
+      "paragraphs": true,
+      "topics": true,
+      "pure": true
+    },
+    "ok": true,
+    "ms": 24541,
+    "total": 54611,
+    "uncached": 11155,
+    "peak": 9927,
+    "tools": 11,
+    "invalid": 0,
+    "schemas": 2
+  },
+  "beforeConversion": {
+    "checks": {
+      "saved": true,
+      "title": true,
+      "headings": true,
+      "paragraphs": true,
+      "topics": true,
+      "pure": false
+    },
+    "ok": false,
+    "ms": 24010,
+    "total": 90167,
+    "uncached": 14519,
+    "peak": 13520,
+    "tools": 15,
+    "invalid": 0,
+    "schemas": 5
+  },
+  "firstProtocolCandidate": [
+    {
+      "checks": {
+        "saved": true,
+        "title": true,
+        "headings": true,
+        "paragraphs": true,
+        "topics": true,
+        "pure": true
+      },
+      "ok": true,
+      "ms": 14408,
+      "total": 23769,
+      "uncached": 7001,
+      "peak": 6738,
+      "tools": 5,
+      "invalid": 0,
+      "schemas": 0
+    },
+    {
+      "checks": {
+        "saved": true,
+        "title": true,
+        "headings": true,
+        "paragraphs": true,
+        "topics": true,
+        "pure": true
+      },
+      "ok": true,
+      "ms": 10349,
+      "total": 26502,
+      "uncached": 6662,
+      "peak": 6139,
+      "tools": 6,
+      "invalid": 0,
+      "schemas": 0
+    }
+  ],
+  "firstConversionCandidate": {
+    "checks": {
+      "saved": true,
+      "title": true,
+      "headings": true,
+      "paragraphs": true,
+      "topics": true,
+      "pure": true
+    },
+    "ok": true,
+    "ms": 24536,
+    "total": 72915,
+    "uncached": 10835,
+    "peak": 9944,
+    "tools": 9,
+    "invalid": 0,
+    "schemas": 0
+  },
+  "beforeRebind": [
+    {
+      "task": "article",
+      "total": 21382,
+      "uncached": 5894,
+      "peak": 5773,
+      "tools": 3,
+      "invalid": 0,
+      "interactions": 0,
+      "ms": 10256,
+      "retryRecovery": null,
+      "ok": true,
+      "checks": {
+        "saved": true,
+        "title": true,
+        "headings": true,
+        "paragraphs": true,
+        "topics": true,
+        "pure": true
+      },
+      "budget": true,
+      "schemas": 0
+    },
+    {
+      "task": "convert",
+      "total": 50365,
+      "uncached": 9021,
+      "peak": 8674,
+      "tools": 10,
+      "invalid": 0,
+      "interactions": 1,
+      "ms": 14508,
+      "retryRecovery": null,
+      "ok": true,
+      "checks": {
+        "saved": true,
+        "title": true,
+        "headings": true,
+        "paragraphs": true,
+        "topics": true,
+        "pure": true
+      },
+      "budget": true,
+      "schemas": 0
+    },
+    {
+      "task": "article",
+      "total": 29579,
+      "uncached": 6923,
+      "peak": 6798,
+      "tools": 4,
+      "invalid": 0,
+      "interactions": 0,
+      "ms": 13166,
+      "retryRecovery": null,
+      "ok": true,
+      "checks": {
+        "saved": true,
+        "title": true,
+        "headings": true,
+        "paragraphs": true,
+        "topics": true,
+        "pure": true
+      },
+      "budget": true,
+      "schemas": 0
+    },
+    {
+      "task": "convert",
+      "total": 109381,
+      "uncached": 13381,
+      "peak": 11124,
+      "tools": 15,
+      "invalid": 1,
+      "interactions": 1,
+      "ms": 28471,
+      "retryRecovery": 1,
+      "ok": false,
+      "checks": {
+        "saved": true,
+        "title": true,
+        "headings": true,
+        "paragraphs": true,
+        "topics": true,
+        "pure": true
+      },
+      "budget": false,
+      "schemas": 1
+    }
+  ],
+  "beforeLongReplyFix": [
+    {
+      "task": "article",
+      "error": "exit 1",
+      "ok": false
+    },
+    {
+      "task": "convert",
+      "total": 48673,
+      "uncached": 13345,
+      "peak": 6904,
+      "tools": 11,
+      "invalid": 0,
+      "interactions": 1,
+      "ms": 12661,
+      "retryRecovery": null,
+      "ok": true,
+      "checks": {
+        "saved": true,
+        "title": true,
+        "headings": true,
+        "paragraphs": true,
+        "topics": true,
+        "pure": true
+      },
+      "budget": true,
+      "schemas": 0
+    },
+    {
+      "task": "article",
+      "error": "exit 1",
+      "ok": false
+    },
+    {
+      "task": "convert",
+      "total": 62155,
+      "uncached": 16203,
+      "peak": 8023,
+      "tools": 13,
+      "invalid": 0,
+      "interactions": 1,
+      "ms": 106657,
+      "retryRecovery": null,
+      "ok": true,
+      "checks": {
+        "saved": true,
+        "title": true,
+        "headings": true,
+        "paragraphs": true,
+        "topics": true,
+        "pure": true
+      },
+      "budget": true,
+      "schemas": 0
+    }
+  ],
+  "final": [
+    {
+      "task": "article",
+      "total": 39896,
+      "uncached": 7256,
+      "peak": 6513,
+      "tools": 8,
+      "invalid": 0,
+      "interactions": 0,
+      "ms": 15325,
+      "retryRecovery": null,
+      "ok": true,
+      "checks": {
+        "saved": true,
+        "title": true,
+        "headings": true,
+        "paragraphs": true,
+        "topics": true,
+        "pure": true
+      },
+      "budget": true,
+      "schemas": 0
+    },
+    {
+      "task": "convert",
+      "total": 45041,
+      "uncached": 14321,
+      "peak": 7487,
+      "tools": 9,
+      "invalid": 0,
+      "interactions": 1,
+      "ms": 15341,
+      "retryRecovery": null,
+      "ok": true,
+      "checks": {
+        "saved": true,
+        "title": true,
+        "headings": true,
+        "paragraphs": true,
+        "topics": true,
+        "pure": true
+      },
+      "budget": true,
+      "schemas": 0
+    },
+    {
+      "task": "article",
+      "total": 36097,
+      "uncached": 7425,
+      "peak": 6934,
+      "tools": 7,
+      "invalid": 0,
+      "interactions": 0,
+      "ms": 13469,
+      "retryRecovery": null,
+      "ok": false,
+      "checks": {
+        "saved": true,
+        "title": true,
+        "headings": false,
+        "paragraphs": true,
+        "topics": true,
+        "pure": true
+      },
+      "budget": true,
+      "schemas": 0
+    },
+    {
+      "task": "convert",
+      "total": 67177,
+      "uncached": 15209,
+      "peak": 8553,
+      "tools": 14,
+      "invalid": 0,
+      "interactions": 1,
+      "ms": 17375,
+      "retryRecovery": null,
+      "ok": true,
+      "checks": {
+        "saved": true,
+        "title": true,
+        "headings": true,
+        "paragraphs": true,
+        "topics": true,
+        "pure": true
+      },
+      "budget": true,
+      "schemas": 0
+    }
+  ],
+  "development": [
+    {
+      "base": "28f72dc9b3c99a874f12d0f877ec48709d5547f7",
+      "input": {
+        "n": 10,
+        "failures": [
+          {
+            "kind": "pair",
+            "window": 1024,
+            "count": 1,
+            "roles": [
+              "toolResult",
+              "user"
+            ]
+          },
+          {
+            "kind": "pair",
+            "window": 1024,
+            "count": 3,
+            "roles": [
+              "toolResult",
+              "toolResult",
+              "toolResult",
+              "user"
+            ]
+          },
+          {
+            "kind": "pair",
+            "window": 4096,
+            "count": 1,
+            "roles": [
+              "toolResult",
+              "user"
+            ]
+          },
+          {
+            "kind": "pair",
+            "window": 4096,
+            "count": 3,
+            "roles": [
+              "toolResult",
+              "toolResult",
+              "toolResult",
+              "user"
+            ]
+          },
+          {
+            "kind": "pair",
+            "window": 8192,
+            "count": 1,
+            "roles": [
+              "toolResult",
+              "user"
+            ]
+          },
+          {
+            "kind": "pair",
+            "window": 8192,
+            "count": 3,
+            "roles": [
+              "toolResult",
+              "toolResult",
+              "toolResult",
+              "user"
+            ]
+          },
+          {
+            "kind": "undo",
+            "order": "acbd",
+            "ids": [
+              "c"
+            ],
+            "actual": "acbd",
+            "expected": "abcd"
+          },
+          {
+            "kind": "undo",
+            "order": "cabd",
+            "ids": [
+              "c"
+            ],
+            "actual": "cabd",
+            "expected": "abcd"
+          },
+          {
+            "kind": "undo",
+            "order": "abdc",
+            "ids": [
+              "d"
+            ],
+            "actual": "abdc",
+            "expected": "abcd"
+          },
+          {
+            "kind": "undo",
+            "order": "acdb",
+            "ids": [
+              "c",
+              "d"
+            ],
+            "actual": "acdb",
+            "expected": "abcd"
+          }
+        ]
+      },
+      "stop": "escalate",
+      "reference": {
+        "checks": {
+          "saved": true,
+          "title": true,
+          "headings": true,
+          "paragraphs": true,
+          "topics": true,
+          "pure": true
+        },
+        "ok": true,
+        "ms": 27998,
+        "total": 90969,
+        "uncached": 12505,
+        "peak": 11610,
+        "tools": 12,
+        "invalid": 1,
+        "schemas": 0
+      },
+      "jobs": [
+        {
+          "kind": "pair",
+          "state": "escalate",
+          "reason": "protected surface",
+          "gate": {
+            "violations": [],
+            "additions": 30
+          },
+          "after": {
+            "n": 10,
+            "failures": [
+              {
+                "kind": "undo",
+                "order": "acbd",
+                "ids": [
+                  "c"
+                ],
+                "actual": "acbd",
+                "expected": "abcd"
+              },
+              {
+                "kind": "undo",
+                "order": "cabd",
+                "ids": [
+                  "c"
+                ],
+                "actual": "cabd",
+                "expected": "abcd"
+              },
+              {
+                "kind": "undo",
+                "order": "abdc",
+                "ids": [
+                  "d"
+                ],
+                "actual": "abdc",
+                "expected": "abcd"
+              },
+              {
+                "kind": "undo",
+                "order": "acdb",
+                "ids": [
+                  "c",
+                  "d"
+                ],
+                "actual": "acdb",
+                "expected": "abcd"
+              }
+            ]
+          },
+          "modelRun": {
+            "checks": {
+              "saved": true,
+              "title": true,
+              "headings": true,
+              "paragraphs": true,
+              "topics": true,
+              "pure": true
+            },
+            "ok": true,
+            "ms": 13789,
+            "total": 33954,
+            "uncached": 7330,
+            "peak": 6862,
+            "tools": 7,
+            "invalid": 0,
+            "schemas": 0
+          },
+          "tests": "100"
+        },
+        {
+          "kind": "undo",
+          "state": "escalate",
+          "reason": "protected surface",
+          "gate": {
+            "violations": [],
+            "additions": 30
+          },
+          "after": {
+            "n": 10,
+            "failures": [
+              {
+                "kind": "pair",
+                "window": 1024,
+                "count": 1,
+                "roles": [
+                  "toolResult",
+                  "user"
+                ]
+              },
+              {
+                "kind": "pair",
+                "window": 1024,
+                "count": 3,
+                "roles": [
+                  "toolResult",
+                  "toolResult",
+                  "toolResult",
+                  "user"
+                ]
+              },
+              {
+                "kind": "pair",
+                "window": 4096,
+                "count": 1,
+                "roles": [
+                  "toolResult",
+                  "user"
+                ]
+              },
+              {
+                "kind": "pair",
+                "window": 4096,
+                "count": 3,
+                "roles": [
+                  "toolResult",
+                  "toolResult",
+                  "toolResult",
+                  "user"
+                ]
+              },
+              {
+                "kind": "pair",
+                "window": 8192,
+                "count": 1,
+                "roles": [
+                  "toolResult",
+                  "user"
+                ]
+              },
+              {
+                "kind": "pair",
+                "window": 8192,
+                "count": 3,
+                "roles": [
+                  "toolResult",
+                  "toolResult",
+                  "toolResult",
+                  "user"
+                ]
+              }
+            ]
+          },
+          "modelRun": {
+            "checks": {
+              "saved": true,
+              "title": true,
+              "headings": true,
+              "paragraphs": true,
+              "topics": true,
+              "pure": true
+            },
+            "ok": true,
+            "ms": 18812,
+            "total": 42034,
+            "uncached": 7730,
+            "peak": 6907,
+            "tools": 6,
+            "invalid": 0,
+            "schemas": 0
+          },
+          "tests": "100"
+        }
+      ]
+    },
+    {
+      "base": "28f72dc9b3c99a874f12d0f877ec48709d5547f7",
+      "input": {
+        "n": 10,
+        "failures": [
+          {
+            "kind": "pair",
+            "window": 1024,
+            "count": 1,
+            "roles": [
+              "toolResult",
+              "user"
+            ]
+          },
+          {
+            "kind": "pair",
+            "window": 1024,
+            "count": 3,
+            "roles": [
+              "toolResult",
+              "toolResult",
+              "toolResult",
+              "user"
+            ]
+          },
+          {
+            "kind": "pair",
+            "window": 4096,
+            "count": 1,
+            "roles": [
+              "toolResult",
+              "user"
+            ]
+          },
+          {
+            "kind": "pair",
+            "window": 4096,
+            "count": 3,
+            "roles": [
+              "toolResult",
+              "toolResult",
+              "toolResult",
+              "user"
+            ]
+          },
+          {
+            "kind": "pair",
+            "window": 8192,
+            "count": 1,
+            "roles": [
+              "toolResult",
+              "user"
+            ]
+          },
+          {
+            "kind": "pair",
+            "window": 8192,
+            "count": 3,
+            "roles": [
+              "toolResult",
+              "toolResult",
+              "toolResult",
+              "user"
+            ]
+          },
+          {
+            "kind": "undo",
+            "order": "acbd",
+            "ids": [
+              "c"
+            ],
+            "actual": "acbd",
+            "expected": "abcd"
+          },
+          {
+            "kind": "undo",
+            "order": "cabd",
+            "ids": [
+              "c"
+            ],
+            "actual": "cabd",
+            "expected": "abcd"
+          },
+          {
+            "kind": "undo",
+            "order": "abdc",
+            "ids": [
+              "d"
+            ],
+            "actual": "abdc",
+            "expected": "abcd"
+          },
+          {
+            "kind": "undo",
+            "order": "acdb",
+            "ids": [
+              "c",
+              "d"
+            ],
+            "actual": "acdb",
+            "expected": "abcd"
+          }
+        ]
+      },
+      "stop": "review",
+      "reference": {
+        "checks": {
+          "saved": true,
+          "title": true,
+          "headings": true,
+          "paragraphs": true,
+          "topics": true,
+          "pure": true
+        },
+        "ok": true,
+        "ms": 27998,
+        "total": 90969,
+        "uncached": 12505,
+        "peak": 11610,
+        "tools": 12,
+        "invalid": 1,
+        "schemas": 0
+      },
+      "jobs": [
+        {
+          "kind": "pair",
+          "state": "candidate",
+          "reason": null,
+          "gate": {
+            "violations": [],
+            "additions": 30
+          },
+          "after": {
+            "n": 10,
+            "failures": [
+              {
+                "kind": "undo",
+                "order": "acbd",
+                "ids": [
+                  "c"
+                ],
+                "actual": "acbd",
+                "expected": "abcd"
+              },
+              {
+                "kind": "undo",
+                "order": "cabd",
+                "ids": [
+                  "c"
+                ],
+                "actual": "cabd",
+                "expected": "abcd"
+              },
+              {
+                "kind": "undo",
+                "order": "abdc",
+                "ids": [
+                  "d"
+                ],
+                "actual": "abdc",
+                "expected": "abcd"
+              },
+              {
+                "kind": "undo",
+                "order": "acdb",
+                "ids": [
+                  "c",
+                  "d"
+                ],
+                "actual": "acdb",
+                "expected": "abcd"
+              }
+            ]
+          },
+          "modelRun": {
+            "checks": {
+              "saved": true,
+              "title": true,
+              "headings": true,
+              "paragraphs": true,
+              "topics": true,
+              "pure": true
+            },
+            "ok": true,
+            "ms": 10530,
+            "total": 21606,
+            "uncached": 6502,
+            "peak": 6318,
+            "tools": 5,
+            "invalid": 0,
+            "schemas": 0
+          },
+          "tests": "100"
+        },
+        {
+          "kind": "undo",
+          "state": "candidate",
+          "reason": null,
+          "gate": {
+            "violations": [],
+            "additions": 30
+          },
+          "after": {
+            "n": 10,
+            "failures": [
+              {
+                "kind": "pair",
+                "window": 1024,
+                "count": 1,
+                "roles": [
+                  "toolResult",
+                  "user"
+                ]
+              },
+              {
+                "kind": "pair",
+                "window": 1024,
+                "count": 3,
+                "roles": [
+                  "toolResult",
+                  "toolResult",
+                  "toolResult",
+                  "user"
+                ]
+              },
+              {
+                "kind": "pair",
+                "window": 4096,
+                "count": 1,
+                "roles": [
+                  "toolResult",
+                  "user"
+                ]
+              },
+              {
+                "kind": "pair",
+                "window": 4096,
+                "count": 3,
+                "roles": [
+                  "toolResult",
+                  "toolResult",
+                  "toolResult",
+                  "user"
+                ]
+              },
+              {
+                "kind": "pair",
+                "window": 8192,
+                "count": 1,
+                "roles": [
+                  "toolResult",
+                  "user"
+                ]
+              },
+              {
+                "kind": "pair",
+                "window": 8192,
+                "count": 3,
+                "roles": [
+                  "toolResult",
+                  "toolResult",
+                  "toolResult",
+                  "user"
+                ]
+              }
+            ]
+          },
+          "modelRun": {
+            "checks": {
+              "saved": true,
+              "title": true,
+              "headings": true,
+              "paragraphs": true,
+              "topics": true,
+              "pure": true
+            },
+            "ok": true,
+            "ms": 12602,
+            "total": 21619,
+            "uncached": 6387,
+            "peak": 6212,
+            "tools": 4,
+            "invalid": 0,
+            "schemas": 0
+          },
+          "tests": "100"
+        }
+      ]
+    }
+  ],
+  "replays": [
+    {
+      "stop": "evaluation-failed",
+      "signals": [
+        {
+          "kind": "schema-cost",
+          "runs": 2,
+          "action": "对照精简组件协议"
+        },
+        {
+          "kind": "context-cost",
+          "runs": 2,
+          "action": "消融常驻上下文与重复工具"
+        },
+        {
+          "kind": "template",
+          "runs": 1,
+          "action": "collect"
+        },
+        {
+          "kind": "claim-mismatch",
+          "runs": 1,
+          "action": "collect"
+        }
+      ],
+      "cases": [
+        {
+          "fixture": "article",
+          "observations": 1,
+          "expected": {
+            "exam": false,
+            "templateRoles": 0
+          },
+          "budget": {
+            "tools": 18,
+            "total": 80000,
+            "ms": 180000
+          },
+          "signal": "basic-schema-lookup",
+          "state": "passed",
+          "run": {
+            "checks": {
+              "saved": true,
+              "title": true,
+              "headings": true,
+              "paragraphs": true,
+              "topics": true,
+              "pure": true
+            },
+            "ok": true,
+            "ms": 12262,
+            "total": 23011,
+            "uncached": 7267,
+            "peak": 6629,
+            "tools": 5,
+            "invalid": 0,
+            "schemas": 0
+          }
+        },
+        {
+          "fixture": "convert",
+          "observations": 1,
+          "expected": {
+            "exam": false,
+            "templateRoles": 0
+          },
+          "budget": {
+            "tools": 18,
+            "total": 80000,
+            "ms": 180000
+          },
+          "signal": "template-retained",
+          "run": null
+        }
+      ]
+    },
+    {
+      "stop": "idle",
+      "signals": [
+        {
+          "kind": "schema-cost",
+          "runs": 2,
+          "action": "对照精简组件协议"
+        },
+        {
+          "kind": "context-cost",
+          "runs": 2,
+          "action": "消融常驻上下文与重复工具"
+        },
+        {
+          "kind": "template",
+          "runs": 1,
+          "action": "collect"
+        },
+        {
+          "kind": "claim-mismatch",
+          "runs": 1,
+          "action": "collect"
+        }
+      ],
+      "cases": [
+        {
+          "fixture": "article",
+          "observations": 1,
+          "expected": {
+            "exam": false,
+            "templateRoles": 0
+          },
+          "budget": {
+            "tools": 18,
+            "total": 80000,
+            "ms": 180000
+          },
+          "signal": "basic-schema-lookup",
+          "state": "passed",
+          "run": {
+            "checks": {
+              "saved": true,
+              "title": true,
+              "headings": true,
+              "paragraphs": true,
+              "topics": true,
+              "pure": true
+            },
+            "ok": true,
+            "ms": 12530,
+            "total": 28225,
+            "uncached": 6849,
+            "peak": 6739,
+            "tools": 6,
+            "invalid": 0,
+            "schemas": 0
+          }
+        },
+        {
+          "fixture": "convert",
+          "observations": 1,
+          "expected": {
+            "exam": false,
+            "templateRoles": 0
+          },
+          "budget": {
+            "tools": 18,
+            "total": 80000,
+            "ms": 180000
+          },
+          "signal": "template-retained",
+          "state": "passed",
+          "run": {
+            "checks": {
+              "saved": true,
+              "title": true,
+              "headings": true,
+              "paragraphs": true,
+              "topics": true,
+              "pure": true
+            },
+            "ok": true,
+            "ms": 17136,
+            "total": 57956,
+            "uncached": 14308,
+            "peak": 7537,
+            "tools": 11,
+            "invalid": 0,
+            "schemas": 0
+          }
+        }
+      ]
+    }
+  ],
+  "offline": {
+    "mode": "deterministic+scripted",
+    "node": "v24.19.0",
+    "playwright": "1.66.1",
+    "rows": [
+      {
+        "scenario": "contracts, context budget, atomic template migration, permission and architecture gates",
+        "passed": true,
+        "wallMs": 1639
+      },
+      {
+        "scenario": "free article, batch, tool error, template isolation, interaction drift",
+        "passed": true,
+        "wallMs": 8816
+      },
+      {
+        "scenario": "in-flight reload, server restart, checkpoint continuation",
+        "passed": true,
+        "wallMs": 4608
+      },
+      {
+        "scenario": "PDF extraction and chemistry composition",
+        "passed": true,
+        "wallMs": 4935
+      },
+      {
+        "scenario": "cancel, local and remote conflicts, veto",
+        "passed": true,
+        "wallMs": 2522
+      },
+      {
+        "scenario": "review, selected changes, persistence",
+        "passed": true,
+        "wallMs": 3242
+      },
+      {
+        "scenario": "materials, ask_user, scope and proposal recovery",
+        "passed": true,
+        "wallMs": 4843
+      },
+      {
+        "scenario": "image frames, PDF pages, vision fallback",
+        "passed": true,
+        "wallMs": 2773
+      }
+    ],
+    "revision": "2ebaae310ec130849a367626794e4548416b9685",
+    "passRate": 1
+  },
+  "history": [
+    "PASS PDF / AI / ZIP / 官网。未指定 QTH_SAMPLE，跳过微信网页",
+    "PASS interactions",
+    "PASS wizard / AI failure recovery / inline photo",
+    "PASS 切换稿件竞态",
+    "PASS 批量导入保留有效图片并提示失败",
+    "PASS 取消导入稿不变",
+    "PASS 重复导入不重复",
+    "PASS recovery",
+    "PASS partial import / remove & reimport original",
+    "PASS checks",
+    "PASS agent 30 requests 38 tool calls",
+    "PASS SSE cancellation, rejected HTML, user veto, local and remote edits",
+    "PASS direct model list, search, selection, tool round trip, key reset",
+    "PASS P1 layout, rich-text fidelity, review-mode cherry-pick, markdown/chem render, persistence",
+    "PASS P2 scenarios A/B/C/D/E/F (mock model): drag-drop isolation, multi-scope materials, ask_user, citations, scope 403, prompt-injection guard, proposal recovery & conflict lock",
+    "PASS P3.2 multimodal vision (PDF+PNG real frames, max 395KB) + non-vision fallback + redacted debug panel",
+    "PASS refresh + process restart + checkpoint resume without committing staged changes"
+  ],
+  "unit": [
+    "ℹ tests 112",
+    "ℹ suites 0",
+    "ℹ pass 112",
+    "ℹ fail 0",
+    "ℹ cancelled 0",
+    "ℹ skipped 0",
+    "ℹ todo 0",
+    "ℹ duration_ms 1456.303667"
+  ],
+  "failedHeadingCheck": {
+    "headingTypes": [
+      "h1",
+      "h2",
+      "h2"
+    ],
+    "texts": [
+      "化学平衡",
+      "动态平衡",
+      "温度的影响"
+    ]
+  }
+}

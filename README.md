@@ -2,7 +2,7 @@
 
 用一份试卷 PDF 制作公众号图文，并按需把原件上架到官网试卷库。工作台和试卷库使用同一套 Node.js 服务，草稿仅管理员可见。
 
-[2.0 Agent 使用指南、编辑命令和业务技能](AGENT-STUDIO.md)
+[2.0 Agent 使用指南、编辑命令和业务技能](AGENT-STUDIO.md) · [Harness 运行与回归](官网/docs/HARNESS.md) · [研发报告](官网/docs/HARNESS-REPORT.md)
 
 ## 在本机启动
 
