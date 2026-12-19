@@ -330,7 +330,7 @@ RENDERERS.table = function (b, ctx) {
   const cols = Math.max.apply(null, rows.map((r) => r.length));
   const aligns = Array.isArray(b.aligns) ? b.aligns : [];
   const cell = (c, isHead, ci) => '<td style="padding:8px 10px;border:1px solid ' + C.line + ';vertical-align:top;font-size:14px;line-height:1.6;word-break:break-word;text-align:' + (aligns[ci] || 'left') + ';' +
-    (isHead ? 'background:' + C.paper2 + ';font-weight:600;color:' + C.ink + ';' : 'color:' + C.ink700 + ';') + '">' + ctx.txt(c) + '</td>';
+    (isHead ? 'background:' + C.paper2 + ';font-weight:600;color:' + C.ink + ';' : 'color:' + C.ink700 + ';') + '">' + ctx.rich(c) + '</td>';
   let body = '';
   rows.forEach((r, ri) => {
     const isHead = !!b.head && ri === 0;

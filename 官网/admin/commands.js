@@ -85,7 +85,7 @@ function richify(v){
   return v;
 }
 
-// 与原渲染器的 ctx.rich 字段保持一致。代码、表格及图片说明由渲染器作纯文本转义。
+// 与原渲染器的 ctx.rich 字段保持一致。代码及图片说明由渲染器作纯文本转义。
 function validateBlockProps(type,props={}){
   const out=structuredClone(validateProps(type,props));
   if(type!=='code'){
@@ -93,6 +93,7 @@ function validateBlockProps(type,props={}){
       if(hasOwn(out,k))out[k]=richify(out[k]);
     }
     if(type==='list'&&out.items)out.items=richify(out.items);
+    if(type==='table'&&Array.isArray(out.rows))out.rows=richify(out.rows);
   }
   return out;
 }
