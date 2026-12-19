@@ -6,17 +6,27 @@ import {git,gate} from './gate.js'
 import {critique,evolve} from '../trace-critic.js'
 import {regressionCases} from './cases.js'
 import {probe} from './probes.js'
+import {discoverIssues,canDispatchForCodeChange} from './discovery.js'
+import {createGovernanceStore,createBudgetManager,evaluateStopCondition} from './governance.js'
+import {createModelRouter} from './model-router.js'
 
 const root=resolve(import.meta.dirname,'../..')
 const args=process.argv.slice(2)
 const develop=args.includes('--develop')
 const live=args.includes('--live')
+const auditOnly=args.includes('--audit-only')||!develop
 const resume=args.find(a=>a.startsWith('--resume='))?.slice(9)
 if(resume&&!/^\d+$/.test(resume))throw Error('invalid run id')
 const previous=resume?JSON.parse(readFileSync(join(root,'output/lab',resume,'report.json'),'utf8')):null
-const base=git(root,'rev-parse','HEAD')
-const budget={jobs:2,attempts:2,turns:12,seconds:1200,model:'DeepSeek-Flash'}
+let base=null
+try{base=git(root,'rev-parse','HEAD')}catch{base='no-git'}
+const router=createModelRouter()
+const implementationRoute=router.routeTask('implementation')
+const budget={jobs:2,attempts:2,turns:12,seconds:1200,model:implementationRoute.model}
 const q=join(homedir(),'.codex/skills/qoder-delegate/scripts/qoder.py')
+const stateDir=resolve(args.find(a=>a.startsWith('--state-dir='))?.slice(12)||join(root,'output/lab/state'))
+const store=createGovernanceStore(stateDir)
+const budgetManager=createBudgetManager({maxJobs:budget.jobs,maxAttemptsPerJob:budget.attempts,maxWallMs:budget.seconds*1000})
 const start=Date.now()
 const folder=join(root,'output','lab',String(start))
 mkdirSync(folder,{recursive:true,mode:0o700})
@@ -28,12 +38,13 @@ const contracts={
 const before=probe()
 const dir=resolve(args.find(a=>a.startsWith('--traces='))?.slice(9)||join(process.env.QTH_DATA||join(root,'官网/.data'),'traces'))
 const traces=existsSync(dir)?readdirSync(dir).filter(n=>/^[\w-]+\.json$/.test(n)).slice(-200):[]
-const reviews=[],inputs=[]
+const reviews=[],inputs=[],contentsByRun={}
 for(const f of traces){
   try{
     const x=JSON.parse(readFileSync(join(dir,f),'utf8'))
     const trace=x.trace||x
     if(!Array.isArray(trace.events))continue
+    if(x.contents&&typeof x.contents==='object'&&trace.runId)contentsByRun[trace.runId]=x.contents
     reviews.push(critique(trace))
     inputs.push(trace)
   }catch{reviews.push({runId:f,issues:[{kind:'unreadable'}]})}
@@ -42,9 +53,37 @@ const queue=Object.keys(contracts).filter(k=>before.failures.some(f=>f.kind===k)
 const evolution=evolve(reviews)
 // New diagnoses require an independently executable contract before they can enter a write queue.
 const triage=evolution.map(item=>({...item,state:'needs-reproduction'}))
+const discovery=discoverIssues(inputs,contentsByRun)
+let discoveredEnqueued=0,discoveredDeduped=0
+for(const cluster of discovery){
+  const writable=canDispatchForCodeChange(cluster)===true
+  const entry=store.enqueue({
+    dedupeKey:`cluster:${cluster.id}`,
+    taskType:writable?'implementation':'research',
+    clusterId:cluster.id,
+    kind:cluster.kind,
+    signature:cluster.signature,
+    hypothesis:cluster.hypothesis,
+    discoveryState:cluster.state,
+    writable
+  })
+  if(entry.deduplicated)discoveredDeduped++
+  else discoveredEnqueued++
+}
+for(const kind of queue){
+  const entry=store.enqueue({
+    dedupeKey:`contract:${kind}`,
+    taskType:'implementation',
+    kind,
+    owner:contracts[kind][0],
+    writable:true
+  })
+  if(entry.deduplicated)discoveredDeduped++
+  else discoveredEnqueued++
+}
 const cases=regressionCases(inputs)
 write('cases',cases)
-const report={base,budget,before,reviews,evolution,triage,cases,queue,jobs:[]}
+const report={base,budget,before,reviews,evolution,triage,cases,queue,jobs:[],discovery}
 const save=()=>write('report',report)
 save()
 console.log(folder,queue)
@@ -96,7 +135,10 @@ if(develop)for(const kind of queue){
         deliverables:'完成实现并简述删除的重复逻辑和风险',acceptance:'历史用例和上述不变量全部通过。'}
       const reuse=previous?.jobs.find(j=>j.kind===kind&&j.id)?.id
       if(previous&&!reuse)throw Error('no candidate')
-      const lines=reuse?'':exec(q,['run','--kind','implementation','--model',budget.model,'--timeout','360','--turns',String(budget.turns),
+      const route=router.routeTask('implementation')
+      if(auditOnly||!budgetManager.canSpend('job',1))throw Error('budget')
+      budgetManager.record('job',1)
+      const lines=reuse?'':exec(q,['run','--kind','implementation','--model',route.model,'--timeout','360','--turns',String(budget.turns),
         '--tokens','6500','--write','官网/'+file],root,390,JSON.stringify(request))
       const id=reuse||lines.match(/"id":\s*"([a-f0-9]+)"/)?.[1]
       if(!id)throw Error('worker unavailable')
@@ -136,6 +178,30 @@ if(develop)for(const kind of queue){
   }
 }
 report.elapsedMs=Date.now()-start
+budgetManager.record('wallMs',report.elapsedMs)
+const governanceQueue=store.listQueue()
+const candidates=store.listCandidates()
+const countBy=(list,key)=>list.reduce((acc,item)=>{const v=String(item[key]??'unknown');acc[v]=(acc[v]||0)+1;return acc},{})
+report.router={
+  availability:router.checkAvailability(),
+  defaultModel:implementationRoute.model,
+  routes:{implementation:implementationRoute,review:router.routeTask('review'),architectureReview:router.routeTask('architecture-review')}
+}
+report.governance={
+  stateDir,
+  queue:{
+    total:governanceQueue.length,
+    writable:governanceQueue.filter(j=>j.writable===true).length,
+    research:governanceQueue.filter(j=>j.writable!==true).length,
+    byState:countBy(governanceQueue,'state'),
+    enqueued:discoveredEnqueued,
+    deduped:discoveredDeduped,
+    jobs:governanceQueue.map(j=>({id:j.id,dedupeKey:j.dedupeKey,kind:j.kind,state:j.state,writable:j.writable===true}))
+  },
+  candidates:{total:candidates.length,byState:countBy(candidates,'state')},
+  budget:budgetManager.snapshot(),
+  stop:evaluateStopCondition({queue:governanceQueue,budget:budgetManager})
+}
 report.stop=report.elapsedMs>=budget.seconds*1000?'deadline':cases.some(c=>c.state==='escalate')?'escalate':!develop?'audit':!queue.length?'idle':queue.every(k=>report.jobs.some(j=>j.kind===k&&j.state==='candidate'))?'review':'escalate'
 save()
 if(report.stop==='escalate'||report.stop==='deadline')process.exitCode=1
