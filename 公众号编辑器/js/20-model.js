@@ -302,7 +302,11 @@ function newArticle() {
   return {
     v: ARTICLE_VERSION,
     meta: { title: '', author: '钱塘化韵', digest: '' },
-    settings: { headFont: 'song', imgMax: 1080, tide: false, placeholderRemote: false, darkGuard: true, fontFidelity: false, mdAuto: false, pangu: true },
+    settings: {
+      headFont: 'song', imgMax: 1080, tide: false, placeholderRemote: false, darkGuard: false,
+      fontFidelity: false, mdAuto: false, pangu: true,
+      bodySize: 15, bodyLineHeight: 1.85, bodyBold: false, unicodeChem: false
+    },
     blocks: []
   };
 }
@@ -383,10 +387,17 @@ function normalizeArticle(raw) {
     art.settings.imgMax = [677, 1080, 1600].indexOf(Number(s.imgMax)) >= 0 ? Number(s.imgMax) : 1080;
     art.settings.tide = !!s.tide;
     art.settings.placeholderRemote = !!s.placeholderRemote;
-    art.settings.darkGuard = s.darkGuard !== false;
+    art.settings.darkGuard = !!s.darkGuard;
     art.settings.fontFidelity = !!s.fontFidelity;
     art.settings.mdAuto = !!s.mdAuto;
     art.settings.pangu = s.pangu !== false;
+    const bs = Number(s.bodySize);
+    art.settings.bodySize = isFinite(bs) && bs >= 10 && bs <= 40 ? bs : 15;
+    const blh = Number(s.bodyLineHeight);
+    art.settings.bodyLineHeight = isFinite(blh) && blh >= 1 && blh <= 3 ? blh : 1.85;
+    art.settings.bodyBold = !!s.bodyBold;
+    art.settings.unicodeChem = !!s.unicodeChem;
+    if (typeof s.publicAssetBase === 'string') art.settings.publicAssetBase = s.publicAssetBase.trim();
   }
   const blocks = Array.isArray(raw.blocks) ? raw.blocks : [];
   blocks.forEach((b, i) => {

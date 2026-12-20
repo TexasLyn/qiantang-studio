@@ -12,26 +12,62 @@ async function inline(src){
     r.blob().then(b=>fr.readAsDataURL(b)).catch(fail)
   })
 }
+function isPublicHttps(u){
+  if(typeof u!=='string')return false
+  const s=u.trim()
+  if(!/^https:\/\//i.test(s))return false
+  try{
+    const h=new URL(s).hostname.toLowerCase()
+    if(h==='localhost'||h==='127.0.0.1'||h==='0.0.0.0'||h==='::1'||h==='[::1]'||h.endsWith('.local'))return false
+    if(/^10\./.test(h)||/^192\.168\./.test(h)||/^172\.(1[6-9]|2\d|3[01])\./.test(h)||/^169\.254\./.test(h))return false
+    return true
+  }catch(e){return false}
+}
+function publicBaseOf(doc){
+  const s=(doc&&doc.settings)||{}
+  const base=typeof s.publicAssetBase==='string'?s.publicAssetBase.trim().replace(/\/+$/,''):''
+  if(isPublicHttps(base))return base
+  if(typeof location!=='undefined'&&isPublicHttps(location.origin))return location.origin
+  return ''
+}
+function publicMediaUrl(src,base){
+  if(!base||typeof src!=='string')return ''
+  const origin=typeof location!=='undefined'&&location.origin?location.origin:''
+  if(origin&&src.startsWith(origin+'/media/'))return base+src.slice(origin.length)
+  if(/^\/media\//.test(src))return base+src
+  return ''
+}
 export async function build(doc,progress,signal){
   const article=assemble(doc)
-  const options={mode:'export',fontFidelity:doc.settings.fontFidelity,brandFonts:true,pangu:doc.settings.pangu,headFont:doc.settings.headFont}
+  const s=doc.settings||{}
+  const options={mode:'export',fontFidelity:s.fontFidelity,brandFonts:true,pangu:s.pangu,headFont:s.headFont,bodySize:s.bodySize,bodyLineHeight:s.bodyLineHeight,bodyBold:s.bodyBold,unicodeChem:s.unicodeChem}
   const refs=renderArticle(article,{...options,imageMode:'collect'}).images
   await ensureBrandFonts()
+  const base=publicBaseOf(doc)
   const map=new Map()
+  let hasLocalBase64Images=false
   for(const [i,rec] of refs.entries()){
     signal.throwIfAborted()
     progress('准备图片 '+(i+1)+' / '+refs.length)
     if(rec.broken&&rec.kind!=='heading')throw Error('图片缺失：'+rec.name)
     if(rec.kind==='heading')map.set(rec.key,await renderTextImage(rec.text,rec.style))
     else{
-      const src=await inline(rec.src)
-      const image=await loadImage(src)
-      map.set(rec.key,{src,ok:true,w:image.naturalWidth,h:image.naturalHeight})
+      const pub=publicMediaUrl(rec.src,base)||(isPublicHttps(rec.src)&&base&&(rec.src===base||rec.src.startsWith(base+'/'))?rec.src:'')
+      if(pub){
+        let w=0,h=0
+        try{const im=await loadImage(pub);w=im.naturalWidth;h=im.naturalHeight}catch(e){}
+        map.set(rec.key,{src:pub,ok:true,w,h})
+      }else{
+        const src=await inline(rec.src)
+        if(/^data:image\//i.test(src))hasLocalBase64Images=true
+        const image=await loadImage(src)
+        map.set(rec.key,{src,ok:true,w:image.naturalWidth,h:image.naturalHeight})
+      }
     }
   }
   const result=renderArticle(article,options,map)
   if(doc.link&&article.blocks.some(b=>b.role==='download')&&!refs.some(r=>r.kind==='qr'))throw Error('二维码生成失败，请使用更短的分享链接')
-  return {...result,article,map,options}
+  return {...result,article,map,options,hasLocalBase64Images}
 }
 export function copyRich(html){
   return navigator.clipboard.write([new ClipboardItem({

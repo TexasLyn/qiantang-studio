@@ -20,34 +20,61 @@ function panguText(s) {
     .replace(new RegExp('([' + PANGU_A + '])([' + PANGU_CJK + '])', 'g'), '$1 $2');
 }
 
-function exportRichNode(node, pangu) {
+const CHEM_SUB_MAP = { '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉', '+': '₊', '-': '₋', 'n': 'ₙ' };
+const CHEM_SUP_MAP = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '+': '⁺', '-': '⁻', 'n': 'ⁿ' };
+function chemUnicode(raw, map) {
+  const s = String(raw == null ? '' : raw);
+  if (!s) return null;
+  let out = '';
+  for (const ch of s) {
+    if (!Object.prototype.hasOwnProperty.call(map, ch)) return null;
+    out += map[ch];
+  }
+  return out;
+}
+
+const BODY_INK = '#2c3533';
+const TINT_TEAL = 'rgba(0,126,108,0.06)';
+const TINT_GRAY = 'rgba(128,128,128,0.08)';
+
+function exportRichNode(node, pangu, chem) {
   if (node.nodeType === 3) return esc(pangu ? panguText(node.nodeValue) : node.nodeValue);
   if (node.nodeType !== 1) return '';
   const tag = node.tagName;
-  const kids = Array.from(node.childNodes).map(exportRichNode).join('');
+  const kids = Array.from(node.childNodes).map(function (c) { return exportRichNode(c, pangu, chem); }).join('');
   switch (tag) {
     case 'BR': return '<br>';
     case 'STRONG': return '<strong style="font-weight:700;">' + kids + '</strong>';
     case 'EM': return '<em style="font-style:italic;">' + kids + '</em>';
     case 'U': return '<span style="text-decoration:underline;">' + kids + '</span>';
-    case 'SUB': return '<span style="font-size:0.72em;vertical-align:sub;">' + kids + '</span>';
-    case 'SUP': return '<span style="font-size:0.72em;vertical-align:super;">' + kids + '</span>';
+    case 'SUB': {
+      if (chem) { const u = chemUnicode(node.textContent, CHEM_SUB_MAP); if (u != null) return u; }
+      return '<span style="font-size:0.72em;vertical-align:sub;">' + kids + '</span>';
+    }
+    case 'SUP': {
+      if (chem) { const u = chemUnicode(node.textContent, CHEM_SUP_MAP); if (u != null) return u; }
+      return '<span style="font-size:0.72em;vertical-align:super;">' + kids + '</span>';
+    }
     case 'SPAN': {
       const st = node.style || {};
+      const va = String(st.verticalAlign || '').toLowerCase();
+      if (chem && (va === 'super' || va === 'sub')) {
+        const u = chemUnicode(node.textContent, va === 'sub' ? CHEM_SUB_MAP : CHEM_SUP_MAP);
+        if (u != null) return u;
+      }
       const parts = [];
       const col = normColor(st.color);
       if (col) parts.push('color:' + col);
-      const va = String(st.verticalAlign || '').toLowerCase();
       if (va === 'super' || va === 'sub') parts.push('font-size:0.72em;vertical-align:' + va);
       return parts.length ? '<span style="' + parts.join(';') + '">' + kids + '</span>' : kids;
     }
     default: return kids;
   }
 }
-function exportRich(html, pangu) {
+function exportRich(html, pangu, chem) {
   const tpl = document.createElement('template');
   tpl.innerHTML = sanitizeRich(html);
-  return Array.from(tpl.content.childNodes).map(function (n) { return exportRichNode(n, pangu); }).join('');
+  return Array.from(tpl.content.childNodes).map(function (n) { return exportRichNode(n, pangu, chem); }).join('');
 }
 
 /* ---------- 渲染上下文 ---------- */
@@ -62,9 +89,21 @@ function RenderCtx(opts, prepared) {
     brandFonts: false,     // 预览与导出的 HTML 文件用内嵌品牌字体；剪贴板导出关闭
     markBlocks: false,     // 仅预览用：给每个模块包一层 data-bid，方便定位与高亮
     pangu: true,           // 中英文之间自动补空格
-    darkGuard: true,       // 正文根节点显式浅色底，防止微信深色模式反色
-    fontFidelity: false    // 标题转图片，保证微信里仍是品牌宋体
+    darkGuard: false,      // 默认关闭白底补丁：根节点透明，交给微信深色模式自适应
+    fontFidelity: false,   // 标题转图片，保证微信里仍是品牌宋体
+    bodySize: 15,          // 正文字号（px）
+    bodyLineHeight: 1.85,  // 正文行距
+    bodyBold: false,       // 正文加粗
+    unicodeChem: false     // 化学上下标转 Unicode（微信后台会丢弃部分内联 sub/sup）
   }, opts || {});
+  const o = this.opts;
+  const bs = Number(o.bodySize);
+  o.bodySize = isFinite(bs) && bs >= 10 && bs <= 40 ? bs : 15;
+  const blh = Number(o.bodyLineHeight);
+  o.bodyLineHeight = isFinite(blh) && blh >= 1 && blh <= 3 ? blh : 1.85;
+  o.bodyBold = !!o.bodyBold;
+  o.unicodeChem = !!o.unicodeChem;
+  o.darkGuard = !!o.darkGuard;
   this.prepared = prepared || null;
   this.images = [];
   this.secNo = 0;
@@ -109,7 +148,11 @@ RenderCtx.prototype.heading = function (key, html, st) {
   if (!prep || !prep.ok) return this.brokenHTML(rec, (prep && prep.reason) || '标题渲染失败');
   return '<img src="' + esc(prep.src) + '" alt="' + esc(text) + '" style="display:block;width:100%;max-width:' + (st.maxWidth || 343) + 'px;height:auto;border:0;" />';
 };
-RenderCtx.prototype.rich = function (html) { return exportRich(html, this.opts.pangu !== false); };
+RenderCtx.prototype.rich = function (html) { return exportRich(html, this.opts.pangu !== false, this.opts.unicodeChem === true); };
+RenderCtx.prototype.bodyStyle = function () {
+  const o = this.opts;
+  return 'font-size:' + o.bodySize + 'px;line-height:' + o.bodyLineHeight + ';font-weight:' + (o.bodyBold ? 700 : 400) + ';';
+};
 RenderCtx.prototype.txt = function (s) { return esc(panguText(s)).replace(/\n/g, '<br>'); };
 
 RenderCtx.prototype.img = function (key, src, meta, styleStr, alt) {
@@ -155,8 +198,9 @@ const RENDERERS = {};
 RENDERERS.header = function (b, ctx) {
   let h = '<section style="padding:22px 0 0;">';
   if (b.showLogo !== false) {
-    h += ctx.img('brand:lockup', QTH_ASSETS.lockup, { name: '钱塘化韵 Logo', kind: 'brand', natW: 385, natH: 88 },
-      'display:block;height:40px;width:auto;border:0;', '钱塘化韵');
+    h += '<span style="background:#ffffff;padding:4px 10px;border-radius:6px;display:inline-block;">' +
+      ctx.img('brand:lockup', QTH_ASSETS.lockup, { name: '钱塘化韵 Logo', kind: 'brand', natW: 385, natH: 88 },
+        'display:block;height:40px;width:auto;border:0;', '钱塘化韵') + '</span>';
   }
   const meta = [b.column, b.issue].filter(Boolean).map((s) => ctx.txt(s)).join(' · ');
   if (meta || b.seal) {
@@ -176,11 +220,11 @@ function renderNoteBlock(b, ctx, isEnd) {
   const f = ctx.headFont();
   const label = b.label || (isEnd ? '结语' : '前言');
   const bottom = isEnd ? 'border-bottom:2px solid ' + C.teal100 + ';' : 'border-bottom:1px solid ' + C.line + ';';
-  return '<section style="margin:' + (isEnd ? '30px 0 0' : '26px 0 22px') + ';padding:16px 16px 14px;background:' + C.paper2 + ';border-top:1px solid ' + C.line + ';' + bottom + '">' +
+  return '<section style="margin:' + (isEnd ? '30px 0 0' : '26px 0 22px') + ';padding:16px 16px 14px;background:' + TINT_TEAL + ';border-top:1px solid ' + C.line + ';' + bottom + '">' +
     '<section style="font-size:12px;line-height:1.5;letter-spacing:.2em;color:' + C.teal700 + ';">' + ctx.txt(label) + '</section>' +
     (b.title ? (ctx.heading('head:' + b.id, b.title, { size: 20, weight: 600, color: C.ink, lineHeight: 1.4, family: ctx.headFont(), maxWidth: 311 }) ||
       '<section style="margin-top:6px;font-family:' + f + ';font-size:20px;line-height:1.4;font-weight:600;color:' + C.ink + ';">' + ctx.rich(b.title) + '</section>') : '') +
-    (b.body ? '<section style="margin-top:10px;font-size:15px;line-height:1.8;color:' + C.ink700 + ';">' + ctx.rich(b.body) + '</section>' : '') +
+    (b.body ? '<section style="margin-top:10px;' + ctx.bodyStyle() + 'color:' + BODY_INK + ';">' + ctx.rich(b.body) + '</section>' : '') +
     '</section>';
 }
 RENDERERS.preface = function (b, ctx) { return renderNoteBlock(b, ctx, false); };
@@ -207,7 +251,7 @@ RENDERERS.h2 = function (b, ctx) {
 
 RENDERERS.p = function (b, ctx) {
   const align = b.align === 'center' ? 'center' : b.align === 'right' ? 'right' : b.align === 'justify' ? 'justify' : 'left';
-  return '<p style="margin:0 0 16px;font-size:16px;line-height:1.75;color:' + C.ink + ';text-align:' + align + ';">' + ctx.rich(b.text) + '</p>';
+  return '<p style="margin:0 0 16px;' + ctx.bodyStyle() + 'color:' + BODY_INK + ';text-align:' + align + ';">' + ctx.rich(b.text) + '</p>';
 };
 
 RENDERERS.list = function (b, ctx) {
@@ -216,8 +260,8 @@ RENDERERS.list = function (b, ctx) {
   const rows = items.map((t, i) => {
     const mark = b.ordered ? (i + 1) + '.' : '•';
     return '<tr>' +
-      '<td style="width:26px;padding:0 8px 0 0;vertical-align:top;font-family:' + ctx.numFont() + ';font-size:16px;line-height:1.75;color:' + C.teal700 + ';">' + mark + '</td>' +
-      '<td style="padding:0;vertical-align:top;font-size:16px;line-height:1.75;color:' + C.ink + ';">' + ctx.rich(t) + '</td>' +
+      '<td style="width:26px;padding:0 8px 0 0;vertical-align:top;font-family:' + ctx.numFont() + ';' + ctx.bodyStyle() + 'color:' + C.teal700 + ';">' + mark + '</td>' +
+      '<td style="padding:0;vertical-align:top;' + ctx.bodyStyle() + 'color:' + BODY_INK + ';">' + ctx.rich(t) + '</td>' +
       '</tr>';
   }).join('');
   return '<table style="width:100%;border-collapse:collapse;margin:0 0 16px;"><tbody>' + rows + '</tbody></table>';
@@ -231,26 +275,26 @@ RENDERERS.callout = function (b, ctx) {
       (tag ? '<span style="display:inline-block;font-size:12px;line-height:1.5;padding:0 6px;margin-right:8px;border:1px solid ' + T.fg + ';">' + ctx.txt(tag) + '</span>' : '') +
       (b.title ? ctx.rich(b.title) : '') + '</section>'
     : '';
-  return '<section style="margin:0 0 18px;padding:14px 16px;background:' + T.bg + ';border-left:3px solid ' + T.fg + ';">' + head +
-    (b.body ? '<section style="font-size:15px;line-height:1.75;color:' + C.ink700 + ';">' + ctx.rich(b.body) + '</section>' : '') +
+  return '<section style="margin:0 0 18px;padding:14px 16px;background:' + TINT_GRAY + ';border-left:3px solid ' + T.fg + ';">' + head +
+    (b.body ? '<section style="' + ctx.bodyStyle() + 'color:' + BODY_INK + ';">' + ctx.rich(b.body) + '</section>' : '') +
     '</section>';
 };
 
 RENDERERS.card = function (b, ctx) {
   const f = ctx.headFont();
-  return '<section style="margin:0 0 20px;border:1px solid ' + C.line + ';border-top:2px solid ' + C.teal + ';background:' + C.paper + ';padding:16px 16px 14px;">' +
+  return '<section style="margin:0 0 20px;border:1px solid ' + C.line + ';border-top:2px solid ' + C.teal + ';background:' + TINT_TEAL + ';padding:16px 16px 14px;">' +
     (b.tag ? '<section style="font-size:12px;line-height:1.5;letter-spacing:.14em;color:' + C.teal700 + ';">' + ctx.txt(b.tag) + '</section>' : '') +
     (b.title ? (ctx.heading('head:' + b.id, b.title, { size: 18, weight: 600, color: C.ink, lineHeight: 1.45, family: f, maxWidth: 311 }) ||
       '<section style="margin-top:6px;font-family:' + f + ';font-size:18px;line-height:1.45;font-weight:600;color:' + C.ink + ';">' + ctx.rich(b.title) + '</section>') : '') +
     '<section style="margin-top:10px;height:1px;background:' + C.line + ';"></section>' +
-    (b.body ? '<section style="margin-top:10px;font-size:15px;line-height:1.75;color:' + C.ink700 + ';">' + ctx.rich(b.body) + '</section>' : '') +
+    (b.body ? '<section style="margin-top:10px;' + ctx.bodyStyle() + 'color:' + BODY_INK + ';">' + ctx.rich(b.body) + '</section>' : '') +
     (b.note ? '<section style="margin-top:10px;font-size:13px;line-height:1.6;color:' + C.ink500 + ';border-left:2px solid ' + C.teal100 + ';padding-left:8px;">' + ctx.rich(b.note) + '</section>' : '') +
     '</section>';
 };
 
 RENDERERS.quote = function (b, ctx) {
   return '<section style="margin:0 0 18px;padding:2px 0 2px 14px;border-left:2px solid ' + C.teal100 + ';">' +
-    (b.body ? '<section style="font-size:15px;line-height:1.8;color:' + C.ink700 + ';">' + ctx.rich(b.body) + '</section>' : '') +
+    (b.body ? '<section style="' + ctx.bodyStyle() + 'color:' + BODY_INK + ';">' + ctx.rich(b.body) + '</section>' : '') +
     (b.source ? '<section style="margin-top:6px;font-size:13px;line-height:1.6;color:' + C.ink500 + ';">—— ' + ctx.txt(b.source) + '</section>' : '') +
     '</section>';
 };
@@ -312,7 +356,7 @@ RENDERERS.code = function (b, ctx) {
   const text = String(b.text == null ? '' : b.text);
   if (!text.trim()) return '';
   const lines = text.split('\n').map((l) => esc(l).replace(/ /g, '&nbsp;')).join('<br>');
-  return '<section style="margin:0 0 18px;padding:12px 14px;background:' + C.paper2 + ';border:1px solid ' + C.line + ';border-left:2px solid ' + C.teal100 + ';">' +
+  return '<section style="margin:0 0 18px;padding:12px 14px;background:' + TINT_GRAY + ';border:1px solid ' + C.line + ';border-left:2px solid ' + C.teal100 + ';">' +
     (b.lang ? '<section style="font-size:12px;line-height:1.5;color:' + C.ink500 + ';letter-spacing:.14em;margin-bottom:6px;">' + ctx.txt(b.lang) + '</section>' : '') +
     '<section style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.7;color:' + C.ink700 + ';white-space:pre-wrap;word-break:break-word;">' + lines + '</section>' +
     '</section>';
@@ -329,8 +373,9 @@ RENDERERS.table = function (b, ctx) {
   if (!rows.length) return '';
   const cols = Math.max.apply(null, rows.map((r) => r.length));
   const aligns = Array.isArray(b.aligns) ? b.aligns : [];
-  const cell = (c, isHead, ci) => '<td style="padding:8px 10px;border:1px solid ' + C.line + ';vertical-align:top;font-size:14px;line-height:1.6;word-break:break-word;text-align:' + (aligns[ci] || 'left') + ';' +
-    (isHead ? 'background:' + C.paper2 + ';font-weight:600;color:' + C.ink + ';' : 'color:' + C.ink700 + ';') + '">' + ctx.rich(c) + '</td>';
+  const o = ctx.opts;
+  const cell = (c, isHead, ci) => '<td style="padding:8px 10px;border:1px solid ' + C.line + ';vertical-align:top;font-size:' + o.bodySize + 'px;line-height:' + o.bodyLineHeight + ';font-weight:' + (isHead ? (o.bodyBold ? 700 : 600) : (o.bodyBold ? 700 : 400)) + ';word-break:break-word;text-align:' + (aligns[ci] || 'left') + ';' +
+    (isHead ? 'background:' + TINT_GRAY + ';color:' + C.ink + ';' : 'color:' + BODY_INK + ';') + '">' + ctx.rich(c) + '</td>';
   let body = '';
   rows.forEach((r, ri) => {
     const isHead = !!b.head && ri === 0;
@@ -354,8 +399,8 @@ function cachedQR(text) {
 RENDERERS.downloads = function (b, ctx) {
   const f = ctx.headFont();
   const items = (b.items || []);
-  let h = '<section style="margin:0 0 22px;border:1px solid ' + C.line + ';background:' + C.paper + ';">';
-  h += '<section style="padding:14px 16px;background:' + C.paper2 + ';border-bottom:1px solid ' + C.line + ';">' +
+  let h = '<section style="margin:0 0 22px;border:1px solid ' + C.line + ';background:transparent;">';
+  h += '<section style="padding:14px 16px;background:' + TINT_GRAY + ';border-bottom:1px solid ' + C.line + ';">' +
     '<section style="font-size:12px;line-height:1.5;letter-spacing:.16em;color:' + C.teal700 + ';">资料下载</section>' +
     (b.title ? '<section style="margin-top:4px;font-family:' + f + ';font-size:18px;line-height:1.45;font-weight:600;color:' + C.ink + ';">' + ctx.rich(b.title) + '</section>' : '') +
     (b.intro ? '<section style="margin-top:6px;font-size:13px;line-height:1.7;color:' + C.ink700 + ';">' + ctx.rich(b.intro) + '</section>' : '') +
@@ -375,7 +420,7 @@ RENDERERS.downloads = function (b, ctx) {
       h += '<section style="margin-top:8px;font-size:14px;line-height:1.7;color:' + C.ink700 + ';">' + ctx.rich(it.desc) + '</section>';
     }
     if (show.url !== false && it.url) {
-      h += '<section style="margin-top:10px;padding:10px 12px;background:' + C.paper2 + ';border:1px solid ' + C.line + ';">' +
+      h += '<section style="margin-top:10px;padding:10px 12px;background:' + TINT_GRAY + ';border:1px solid ' + C.line + ';">' +
         '<section style="font-size:12px;line-height:1.5;color:' + C.ink500 + ';">下载地址（复制到浏览器打开）</section>' +
         '<section style="margin-top:4px;font-family:' + ctx.numFont() + ';font-size:13px;line-height:1.6;color:' + C.teal700 + ';word-break:break-all;">' + ctx.txt(it.url) + '</section>' +
         '</section>';
@@ -402,15 +447,16 @@ RENDERERS.downloads = function (b, ctx) {
     h += '</section>';
   });
   if (b.tip) {
-    h += '<section style="padding:10px 16px;background:' + C.paper2 + ';border-top:1px solid ' + C.line + ';font-size:12px;line-height:1.7;color:' + C.ink500 + ';">' + ctx.rich(b.tip) + '</section>';
+    h += '<section style="padding:10px 16px;background:' + TINT_GRAY + ';border-top:1px solid ' + C.line + ';font-size:12px;line-height:1.7;color:' + C.ink500 + ';">' + ctx.rich(b.tip) + '</section>';
   }
   return h + '</section>';
 };
 
 RENDERERS.footer = function (b, ctx) {
-  let h = '<section style="margin-top:30px;background:' + C.paper2 + ';border-top:1px solid ' + C.line + ';padding:20px 16px 0;">';
-  h += ctx.img('brand:lockup:footer', QTH_ASSETS.lockup, { name: '钱塘化韵 Logo', kind: 'brand', natW: 385, natH: 88 },
-    'display:block;height:36px;width:auto;border:0;', '钱塘化韵');
+  let h = '<section style="margin-top:30px;background:' + TINT_GRAY + ';border-top:1px solid ' + C.line + ';padding:20px 16px 0;">';
+  h += '<span style="background:#ffffff;padding:4px 10px;border-radius:6px;display:inline-block;">' +
+    ctx.img('brand:lockup:footer', QTH_ASSETS.lockup, { name: '钱塘化韵 Logo', kind: 'brand', natW: 385, natH: 88 },
+      'display:block;height:36px;width:auto;border:0;', '钱塘化韵') + '</span>';
   if (b.intro) h += '<section style="margin-top:12px;font-size:14px;line-height:1.7;color:' + C.ink700 + ';">' + ctx.rich(b.intro) + '</section>';
   if (b.cta) h += '<section style="margin-top:12px;font-size:15px;line-height:1.6;font-weight:600;color:' + C.teal700 + ';">' + ctx.rich(b.cta) + '</section>';
   if (b.showQr !== false) {
@@ -437,10 +483,11 @@ RENDERERS.footer = function (b, ctx) {
 
 /* ---------- 整篇 ---------- */
 function wrapArticle(inner, ctx) {
-  /* 深色保护：给正文根节点显式浅色底，微信深色模式就不会把整篇反色 */
-  const guard = ctx && ctx.opts.darkGuard ? 'background-color:' + C.paper + ';' : '';
+  /* 深色模式：默认透明底让微信自行适配；仅当显式开启 darkGuard 时才铺浅色底 */
+  const guard = ctx && ctx.opts.darkGuard ? 'background-color:' + C.paper + ';' : 'background:transparent;';
   const font = ctx ? ctx.bodyFont() : F.hei;
-  return '<section style="max-width:677px;margin:0 auto;padding:0 16px;box-sizing:border-box;font-family:' + font + ';font-size:16px;line-height:1.75;color:' + C.ink + ';letter-spacing:.01em;word-break:break-word;overflow-wrap:break-word;text-align:left;' + guard + '">' + inner + '</section>';
+  const o = ctx ? ctx.opts : { bodySize: 15, bodyLineHeight: 1.85 };
+  return '<section style="max-width:677px;margin:0 auto;padding:0 16px;box-sizing:border-box;font-family:' + font + ';font-size:' + o.bodySize + 'px;line-height:' + o.bodyLineHeight + ';color:' + BODY_INK + ';letter-spacing:.01em;word-break:break-word;overflow-wrap:break-word;text-align:left;' + guard + '">' + inner + '</section>';
 }
 
 function renderArticle(article, opts, prepared) {
@@ -486,11 +533,11 @@ function wrapCanvasText(cx, text, maxW) {
   return lines;
 }
 
-/* 标题字体保真：按手机正文宽度排版，2 倍像素输出，透明底 */
+/* 标题字体保真：按手机正文宽度排版，3 倍像素输出，透明底 */
 async function renderTextImage(text, st) {
   st = st || {};
   const W = st.maxWidth || 343;
-  const scale = 2;
+  const scale = 3;
   const size = st.size || 22;
   const lh = Math.round(size * (st.lineHeight || 1.4));
   const font = (st.weight || 600) + ' ' + size + 'px ' + (st.family || F.songBrand);
@@ -539,10 +586,14 @@ async function buildExport(article, opts) {
     maxW: 1080,
     headFont: (article.settings && article.settings.headFont) || 'song',
     brandFonts: false,
-    darkGuard: true,
+    darkGuard: false,
     fontFidelity: false,
     markBlocks: false,
-    pangu: true
+    pangu: true,
+    bodySize: 15,
+    bodyLineHeight: 1.85,
+    bodyBold: false,
+    unicodeChem: false
   }, opts || {});
   const prepared = await prepareImages(article, o);
   const out = renderArticle(article, o, prepared);
