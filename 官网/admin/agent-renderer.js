@@ -1,5 +1,6 @@
 /* 钱塘化韵 · AI 工作台增量 DOM 渲染器 —— admin/agent-renderer.js
-   采用三区常驻骨架 + 按 item.id / callId 局部增量更新，彻底消除流式输出期间全量 innerHTML 重建导致的焦点丢失与闪烁。 */
+   采用三区常驻骨架 + 按 item.id / 分段 key 局部增量更新，彻底消除流式输出期间全量 innerHTML 重建导致的焦点丢失与闪烁。
+   渲染顺序遵循现代 Harness 的交错时间线：文本段、工具活动胶囊、审批卡与交互卡按 turn.timeline 顺序混排。 */
 
 import { renderMarkdown } from './markdown-view.js';
 import { renderInteractionCard } from './interactions.js';
@@ -56,29 +57,27 @@ const DIFF_KIND = {
   updated: { cls: 'is-edit', label: '修改' }
 };
 
-function renderTraceSummary(steps, running) {
+/* ── 工具活动胶囊：运行中 = 星标呼吸 + 流光文案；完成后 = 无边框极简单行摘要 ── */
+function renderActSummary(steps, running) {
   const total = steps.length;
   const active = steps.find(s => s.status === 'running');
   const errs = steps.filter(s => s.status === 'error' || s.status === 'denied').length;
-  const totalMs = steps.reduce((n, s) => n + (s.durationMs || 0), 0);
-  const uniqueNames = [...new Set(steps.map(s => TOOL_LABELS[s.name] || s.name))];
-  const preview = uniqueNames.slice(0, 3).join('、') + (uniqueNames.length > 3 ? ' 等' : '');
+  const names = [...new Set(steps.map(s => TOOL_LABELS[s.name] || s.name || '工具调用'))];
+  const preview = names.slice(0, 3).join('、') + (names.length > 3 ? ' 等' : '');
   if (running && active) {
-    const lbl = TOOL_LABELS[active.name] || active.name;
-    return `<span class="ag-spin"></span><span class="ag-trace-title">正在${tx(lbl)}…</span><span class="ag-trace-meta">${total} 步</span>`;
+    const lbl = TOOL_LABELS[active.name] || active.name || '处理';
+    return `<span class="ag-act-ic"><span class="ag-spark">${ic('sparkle', 13)}</span></span>` +
+      `<span class="ag-act-title is-shimmer">正在${tx(lbl)}…</span>` +
+      `<span class="ag-act-meta">${total} 步</span>`;
   }
   const iconHtml = errs
     ? '<span class="ag-dot-err">!</span>'
     : '<span class="ag-dot-ok">✓</span>';
-  const suffix = [
-    errs ? `${errs} 项异常` : '',
-    fmtDur(totalMs)
-  ].filter(Boolean).join(' · ');
-  return `${iconHtml}<span class="ag-trace-title">${total} 步操作 · ${tx(preview)}</span>` +
-    (suffix ? `<span class="ag-trace-meta">${tx(suffix)}</span>` : '');
+  const meta = [errs ? `${errs} 项异常` : '', `${total} 步`].filter(Boolean).join(' · ');
+  return `${iconHtml}<span class="ag-act-title">${tx(preview)}</span><span class="ag-act-meta">· ${tx(meta)}</span>`;
 }
 
-function renderTraceStep(s) {
+function renderActStep(s) {
   const lbl = TOOL_LABELS[s.name] || s.name || '工具调用';
   const st = s.status || 'ok';
   const stMap = { running: '执行中', ok: '完成', error: '失败', denied: '已拒绝', aborted: '已中止' };
@@ -90,8 +89,14 @@ function renderTraceStep(s) {
       `<span class="ag-step-sum" title="${at(s.summary || '')}">${tx(s.summary || (st === 'running' ? '处理中…' : stMap[st] || ''))}</span>` +
       (dur ? `<span class="ag-step-dur">${tx(dur)}</span>` : '') +
     `</div>` +
-    (s.argsPreview ? `<div class="ag-step-args"><code>${tx(s.name)}</code><span>${tx(s.argsPreview)}</span></div>` : '') +
   `</div>`;
+}
+
+function renderActGroup(steps, running, open) {
+  return `<details class="ag-trace-box ag-act"${open ? ' open' : ''}>` +
+    `<summary class="ag-act-sum">${renderActSummary(steps, running)}</summary>` +
+    `<div class="ag-trace-steps ag-act-steps">${steps.map(renderActStep).join('')}</div>` +
+  `</details>`;
 }
 
 function renderApprovalCard(turnId, approval) {
@@ -307,34 +312,106 @@ function renderTurnDebug(turn) {
   `</details>`;
 }
 
+/* 底部只保留用户真正需要的操作，技术遥测一律不默认展示（调试面板仅在 turn.showDebug 时出现） */
 function renderTurnFooter(turn) {
   if (turn.status === 'running' || turn.status === 'waiting') return '';
-  const parts = [];
-  if (turn.stepCount) parts.push(`${turn.stepCount} 轮推理`);
-  const peakCtx = turn.usage?.peak_context_tokens || turn.debug?.contextMetrics?.peakContextTokens || 0;
-  const ctxWin = turn.usage?.context_window || turn.debug?.contextMetrics?.modelContextWindow || 0;
-  if (peakCtx && ctxWin) {
-    parts.push(`峰值上下文 ${fmtNum(peakCtx)}/${Math.round(ctxWin / 1000)}K`);
-  }
-  if (turn.usage?.total_tokens) {
-    parts.push(`累计 ${fmtNum(turn.usage.total_tokens)} Token${turn.usage.estimated ? ' (估)' : ''}`);
-  }
-  if (turn.usage?.cache_read_tokens) {
-    parts.push(`缓存 ${fmtNum(turn.usage.cache_read_tokens)}`);
-  }
-  if (turn.debug?.contextSources?.visionFrames) {
-    parts.push(`视觉 ${turn.debug.contextSources.visionFrames} 帧`);
-  }
   const acts = [];
   if (turn.hasExport) {
     acts.push(`<button type="button" class="ag-mini is-brand" data-a="agentDownload" data-v="${at(turn.id)}">下载微信 HTML</button>`);
   }
   const dbgHtml = renderTurnDebug(turn);
-  if (!parts.length && !acts.length && !dbgHtml) return '';
-  return `<div class="ag-turn-foot">` +
-    `<span class="ag-turn-meta">${tx(parts.join(' · '))}</span>` +
-    (acts.length ? `<span class="ag-turn-acts">${acts.join('')}</span>` : '') +
-  `</div>` + dbgHtml;
+  if (!acts.length && !dbgHtml) return '';
+  return (acts.length ? `<div class="ag-turn-foot"><span class="ag-turn-acts">${acts.join('')}</span></div>` : '') + dbgHtml;
+}
+
+/* ── 时间线分段：把 turn.timeline 归一化为「文本 / 工具组 / 审批 / 交互」四类分段 ── */
+function resolveToolSteps(e, byId) {
+  if (Array.isArray(e.steps)) return e.steps.filter(Boolean);
+  if (e.step) return [e.step];
+  if (Array.isArray(e.callIds)) return e.callIds.map(id => byId.get(id)).filter(Boolean);
+  if (e.callId) return [byId.get(e.callId) || e];
+  if (e.name) return [e];
+  return [];
+}
+
+function collectSegments(turn) {
+  const steps = (turn.steps || []).filter(Boolean);
+  const running = turn.status === 'running' || turn.status === 'waiting';
+  const tl = Array.isArray(turn.timeline) ? turn.timeline.filter(Boolean) : null;
+
+  if (!tl || !tl.length) {
+    const segs = [];
+    if (steps.length) segs.push({ key: 'g0', kind: 'tool', steps, running });
+    if ((turn.approvals || []).length) segs.push({ key: 'a0', kind: 'approvals', approvals: turn.approvals });
+    if ((turn.interactions || []).length) segs.push({ key: 'i0', kind: 'interactions', interactions: turn.interactions });
+    if (turn.text) segs.push({ key: 't0', kind: 'text', text: turn.text });
+    return segs;
+  }
+
+  const byId = new Map(steps.filter(s => s.callId).map(s => [s.callId, s]));
+  const apprById = new Map((turn.approvals || []).filter(a => a && a.id).map(a => [a.id, a]));
+  const ixById = new Map((turn.interactions || []).filter(ix => ix && ix.id).map(ix => [ix.id, ix]));
+  const seenAppr = new Set();
+  const seenIx = new Set();
+  const segs = [];
+  let nText = 0, nAppr = 0, nIx = 0, nTool = 0;
+  const pushTool = list => {
+    if (!list.length) return;
+    const prev = segs[segs.length - 1];
+    if (prev && prev.kind === 'tool') prev.steps = prev.steps.concat(list);
+    else segs.push({ key: 'g' + (nTool++), kind: 'tool', steps: list, running });
+  };
+  const pushText = txt => { if (txt) segs.push({ key: 't' + (nText++), kind: 'text', text: txt }); };
+  const pushApproval = a => { if (a) { if (a.id) seenAppr.add(a.id); segs.push({ key: 'a' + (nAppr++), kind: 'approvals', approvals: [a] }); } };
+  const pushIx = ix => { if (ix) { if (ix.id) seenIx.add(ix.id); segs.push({ key: 'i' + (nIx++), kind: 'interactions', interactions: [ix] }); } };
+
+  for (const raw of tl) {
+    const e = raw && raw.entry ? raw.entry : raw;
+    if (!e || typeof e !== 'object') continue;
+    const type = String(e.type || e.kind || '').toLowerCase();
+    if (/approv/.test(type)) pushApproval(e.approval || (e.id ? apprById.get(e.id) : null) || e);
+    else if (/interact|^ix$|ask|card/.test(type)) pushIx(e.interaction || e.ix || (e.id ? ixById.get(e.id) : null) || e);
+    else if (/tool|step|call/.test(type)) pushTool(resolveToolSteps(e, byId));
+    else if (/text|md|markdown|message|content/.test(type)) pushText(e.text || e.markdown || e.content || '');
+    else if (e.steps || e.step || e.callId || e.callIds) pushTool(resolveToolSteps(e, byId));
+    else if (e.approval || (e.items && e.id)) pushApproval(e.approval || e);
+    else if (e.interaction || e.ix || e.fields || e.display) pushIx(e.interaction || e.ix || e);
+    else if (typeof e.text === 'string' || typeof e.markdown === 'string') pushText(e.text || e.markdown || '');
+    else if (e.name) pushTool([e]);
+  }
+  for (const a of (turn.approvals || [])) if (a && (!a.id || !seenAppr.has(a.id))) pushApproval(a);
+  for (const ix of (turn.interactions || [])) if (ix && (!ix.id || !seenIx.has(ix.id))) pushIx(ix);
+  if (!nText && turn.text) pushText(turn.text);
+  return segs;
+}
+
+function segmentSignature(seg) {
+  if (seg.kind === 'tool') {
+    return JSON.stringify([seg.steps.map(s => [s.callId, s.name, s.status, s.summary, s.durationMs]), seg.running]);
+  }
+  if (seg.kind === 'approvals') return JSON.stringify(seg.approvals);
+  if (seg.kind === 'interactions') {
+    return JSON.stringify(seg.interactions.map(ix => [ix.id, ix.status, ix.error || '', ix.display || []]));
+  }
+  return seg.text;
+}
+
+function buildSegmentNode(seg, turn, wasOpen) {
+  const node = document.createElement('div');
+  node.className = 'ag-seg';
+  node.dataset.seg = seg.key;
+  node.dataset.sig = seg.sig;
+  if (seg.kind === 'tool') {
+    const hasError = seg.steps.some(s => s.status === 'error' || s.status === 'denied');
+    node.innerHTML = renderActGroup(seg.steps, seg.running, wasOpen || hasError);
+  } else if (seg.kind === 'approvals') {
+    node.innerHTML = seg.approvals.map(a => renderApprovalCard(turn.id, a)).join('');
+  } else if (seg.kind === 'interactions') {
+    node.innerHTML = seg.interactions.map(ix => renderInteractionCard(turn.id, ix)).join('');
+  } else {
+    node.innerHTML = `<div class="ag-md">${renderMarkdown(seg.text)}</div>`;
+  }
+  return node;
 }
 
 export function createAgentRenderer(panel) {
@@ -371,16 +448,18 @@ export function createAgentRenderer(panel) {
         `<div class="ag-stream" id="agent-log" aria-live="polite"></div>` +
         `<div class="ag-composer">` +
           `<div class="ag-uploads" hidden></div>` +
-          `<div class="ag-chips" hidden></div>` +
-          `<textarea id="agent-prompt" rows="2" placeholder="输入需求，@ 引用资料或组件，/ 调用技能…" aria-label="向 AI 描述需求"></textarea>` +
-          `<div class="ag-composer-bar">` +
-            `<label class="ag-icon-btn ag-attach" title="上传参考资料（PDF/图片/Word/MD/TXT，不插入画布）">${ic('upload', 14)}<input type="file" id="agent-files" multiple accept="${ACCEPTED_MATERIAL_EXTS}"></label>` +
-            `<input type="file" id="agent-pdf" accept="application/pdf" hidden>` +
-            `<button type="button" class="ag-icon-btn" data-a="agentRefMenu" title="引用资料或组件 (@)">@</button>` +
-            `<button type="button" class="ag-icon-btn" data-a="agentSkillMenu" title="选择技能 (/)">/</button>` +
-            `<span class="ag-live-status"></span>` +
-            `<button type="button" class="ag-stop-btn" data-a="agentStop" hidden>${ic('x', 13)}停止</button>` +
-            `<button type="button" class="ag-send-btn" data-a="agentSend" title="发送 (Enter)">${ic('publish', 13)}发送</button>` +
+          `<div class="ag-composer-card">` +
+            `<div class="ag-chips" hidden></div>` +
+            `<textarea id="agent-prompt" rows="2" placeholder="输入需求，@ 引用资料或组件，/ 调用技能…" aria-label="向 AI 描述需求"></textarea>` +
+            `<div class="ag-composer-bar">` +
+              `<label class="ag-icon-btn ag-attach" title="上传参考资料（PDF/图片/Word/MD/TXT，不插入画布）">${ic('upload', 14)}<input type="file" id="agent-files" multiple accept="${ACCEPTED_MATERIAL_EXTS}"></label>` +
+              `<input type="file" id="agent-pdf" accept="application/pdf" hidden>` +
+              `<button type="button" class="ag-icon-btn" data-a="agentRefMenu" title="引用资料或组件 (@)">@</button>` +
+              `<button type="button" class="ag-icon-btn" data-a="agentSkillMenu" title="选择技能 (/)">/</button>` +
+              `<span class="ag-live-status"></span>` +
+              `<button type="button" class="ag-stop-btn" data-a="agentStop" hidden>${ic('x', 13)}停止</button>` +
+              `<button type="button" class="ag-send-btn" data-a="agentSend" title="发送 (Enter)" aria-label="发送">${ic('publish', 15)}<span class="ag-sr-only">发送</span></button>` +
+            `</div>` +
           `</div>` +
         `</div>` +
         `<div class="ag-drop-hint" hidden>松开上传为 AI 参考资料（不会自动插入画布）</div>` +
@@ -424,8 +503,9 @@ export function createAgentRenderer(panel) {
           ['润色当前选中段落', '帮我润色当前选中的段落，使其更清晰简洁。']
         ];
     return `<div class="ag-welcome">` +
-      `<div class="ag-welcome-mark">${ic('sparkle', 18)}</div>` +
-      `<h4>钱塘化韵 AI 工作台</h4>` +
+      `<div class="ag-welcome-mark"><span class="ag-spark">${ic('sparkle', 20)}</span></div>` +
+      `<span class="ag-welcome-eyebrow">钱塘化韵 AI 工作台</span>` +
+      `<h4>你好，今天想编辑什么？</h4>` +
       `<p>可拖入 PDF、Word、图片或 Markdown 作为参考资料（不污染画布），输入 @ 引用资料或组件。</p>` +
       `<div class="ag-starters">` +
         hints.map(([label, val]) =>
@@ -461,10 +541,8 @@ export function createAgentRenderer(panel) {
     el.className = 'ag-item ag-turn';
     el.dataset.itemId = turn.id;
     el.innerHTML =
-      `<div class="ag-turn-trace"></div>` +
-      `<div class="ag-turn-approvals"></div>` +
-      `<div class="ag-turn-interactions"></div>` +
-      `<div class="ag-md"></div>` +
+      `<div class="ag-turn-thinking"></div>` +
+      `<div class="ag-turn-flow"></div>` +
       `<div class="ag-turn-citations"></div>` +
       `<div class="ag-turn-changes"></div>` +
       `<div class="ag-turn-error"></div>` +
@@ -473,48 +551,64 @@ export function createAgentRenderer(panel) {
     return el;
   }
 
+  /* 交错时间线：逐分段按签名增量替换，未变化的分段节点原样保留（不打断填写中的表单） */
+  function updateFlow(el, turn, force) {
+    const flowHost = el.querySelector('.ag-turn-flow');
+    const running = turn.status === 'running' || turn.status === 'waiting';
+    const segs = collectSegments(turn).map(s => Object.assign(s, { sig: segmentSignature(s) }));
+
+    const openKeys = new Set();
+    for (const d of flowHost.querySelectorAll('details.ag-act[open]')) {
+      openKeys.add(d.closest('.ag-seg')?.dataset.seg || '');
+    }
+
+    const existing = new Map();
+    for (const node of Array.from(flowHost.children)) {
+      if (node.dataset.seg) existing.set(node.dataset.seg, node);
+    }
+
+    const wanted = new Set(segs.map(s => s.key));
+    for (const [key, node] of existing) {
+      if (!wanted.has(key)) {
+        node.remove();
+        existing.delete(key);
+      }
+    }
+
+    for (let i = 0; i < segs.length; i++) {
+      const seg = segs[i];
+      let node = existing.get(seg.key);
+      if (!node || node.dataset.sig !== seg.sig) {
+        const wasOpen = openKeys.has(seg.key);
+        const fresh = buildSegmentNode(seg, turn, wasOpen);
+        if (node) node.replaceWith(fresh);
+        node = fresh;
+      }
+      const cur = flowHost.children[i];
+      if (cur !== node) flowHost.insertBefore(node, cur || null);
+    }
+
+    const hasText = segs.some(s => s.kind === 'text' && s.text);
+    const hasRunningTool = segs.some(s => s.kind === 'tool' && s.steps.some(x => x.status === 'running'));
+    const thinkHost = el.querySelector('.ag-turn-thinking');
+    const thinkSig = running && !hasText && !hasRunningTool ? '1' : '';
+    if (force || thinkHost.dataset.sig !== thinkSig) {
+      thinkHost.dataset.sig = thinkSig;
+      thinkHost.innerHTML = thinkSig
+        ? `<div class="ag-thinking">` +
+            `<span class="ag-spark">${ic('sparkle', 14)}</span>` +
+            `<span class="ag-thinking-txt is-shimmer">正在思考…</span>` +
+            `<span class="ag-dots"><i></i><i></i><i></i></span>` +
+          `</div>`
+        : '';
+    }
+  }
+
   function updateTurnNode(el, turn, force = false) {
     const running = turn.status === 'running' || turn.status === 'waiting';
     el.classList.toggle('is-running', running);
 
-    const traceHost = el.querySelector('.ag-turn-trace');
-    const traceSig = JSON.stringify(turn.steps.map(s => [s.callId, s.status, s.summary, s.durationMs])) + '|' + running;
-    if (force || traceHost.dataset.sig !== traceSig) {
-      traceHost.dataset.sig = traceSig;
-      if (!turn.steps.length) {
-        traceHost.innerHTML = '';
-      } else {
-        const wasOpen = traceHost.querySelector('details')?.open || false;
-        const hasError = turn.steps.some(s => s.status === 'error' || s.status === 'denied');
-        traceHost.innerHTML =
-          `<details class="ag-trace-box"${wasOpen || hasError ? ' open' : ''}>` +
-            `<summary>${renderTraceSummary(turn.steps, running)}</summary>` +
-            `<div class="ag-trace-steps">${turn.steps.map(renderTraceStep).join('')}</div>` +
-          `</details>`;
-      }
-    }
-
-    const apprHost = el.querySelector('.ag-turn-approvals');
-    const apprSig = JSON.stringify(turn.approvals || []);
-    if (force || apprHost.dataset.sig !== apprSig) {
-      apprHost.dataset.sig = apprSig;
-      apprHost.innerHTML = (turn.approvals || []).map(a => renderApprovalCard(turn.id, a)).join('');
-    }
-
-    // 通用交互卡（仅在结构/状态/错误变化时重建，不打断用户填写中的表单）
-    const ixHost = el.querySelector('.ag-turn-interactions');
-    const ixSig = JSON.stringify((turn.interactions || []).map(ix => [ix.id, ix.status, ix.error || '', ix.display || []]));
-    if (force || ixHost.dataset.sig !== ixSig) {
-      ixHost.dataset.sig = ixSig;
-      ixHost.innerHTML = (turn.interactions || []).map(ix => renderInteractionCard(turn.id, ix)).join('');
-    }
-
-    const mdHost = el.querySelector('.ag-md');
-    const mdText = turn.text || '';
-    if (force || mdHost.dataset.raw !== mdText) {
-      mdHost.dataset.raw = mdText;
-      mdHost.innerHTML = mdText ? renderMarkdown(mdText) : '';
-    }
+    updateFlow(el, turn, force);
 
     const citeHost = el.querySelector('.ag-turn-citations');
     const citeSig = JSON.stringify(turn.citations || []);
@@ -548,7 +642,7 @@ export function createAgentRenderer(panel) {
     }
 
     const footHost = el.querySelector('.ag-turn-footer');
-    const footSig = `${turn.status}|${turn.stepCount}|${turn.usage?.total_tokens || 0}|${turn.usage?.cache_read_tokens || 0}|${turn.usage?.estimated ? 1 : 0}|${turn.hasExport ? 1 : 0}|${turn.showDebug ? 1 : 0}|${turn.debug?.elapsedMs || 0}|${turn.debug?.contextSources?.visionFrames || 0}`;
+    const footSig = `${turn.status}|${turn.hasExport ? 1 : 0}|${turn.showDebug ? 1 : 0}|${turn.debug ? JSON.stringify(turn.debug) : ''}`;
     if (force || footHost.dataset.sig !== footSig) {
       footHost.dataset.sig = footSig;
       footHost.innerHTML = renderTurnFooter(turn);

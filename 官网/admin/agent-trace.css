@@ -1,86 +1,90 @@
-/* 钱塘化韵 · 对话内紧凑执行轨迹与通用交互原语 —— admin/agent-trace.css */
+/* 钱塘化韵 · 对话内交错时间线、工具活动胶囊与通用交互原语 —— admin/agent-trace.css */
 
-/* 紧凑执行轨迹条（默认折叠为单行状态，展开看参数与耗时） */
-.ag-trace-box{border:1px solid var(--line-2);border-radius:var(--r-s);background:#fafcfc}
-.ag-trace-box>summary{display:flex;align-items:center;gap:6px;padding:5px 9px;font-size:12px;line-height:1.4;color:var(--ink-3);cursor:pointer;list-style:none;user-select:none;transition:color .14s ease,background-color .14s ease}
-.ag-trace-box>summary::-webkit-details-marker{display:none}
-.ag-trace-box>summary:hover{color:var(--ink);background:var(--bg);border-radius:var(--r-s)}
-.ag-trace-box>summary::after{content:"▸";margin-left:auto;font-size:11px;color:var(--ink-4);transition:transform .15s ease}
-.ag-trace-box[open]>summary::after{transform:rotate(90deg)}
-.ag-trace-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ag-trace-meta{flex:none;font-size:11px;color:var(--ink-4);font-variant-numeric:tabular-nums}
-.ag-dot-ok,.ag-dot-err{flex:none;width:15px;height:15px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700}
-.ag-dot-ok{background:rgba(0,126,108,.12);color:var(--brand-600)}
-.ag-dot-err{background:rgba(179,38,30,.12);color:var(--danger)}
+/* ── 工具活动胶囊：默认是极简单行摘要，零重边框；展开才看简洁步骤明细 ── */
+.ag-act{border:0;background:none;border-radius:999px;margin:0;max-width:100%}
+.ag-act>summary{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:3px 10px 3px 7px;border-radius:999px;background:#F4F7F6;font-size:12px;line-height:1.5;color:var(--ink-3);cursor:pointer;list-style:none;user-select:none;transition:background-color .18s ease,color .18s ease}
+.ag-act>summary::-webkit-details-marker{display:none}
+.ag-act>summary:hover{background:#EAF2EF;color:var(--ink)}
+.ag-act>summary::after{content:"▾";flex:none;font-size:10px;color:var(--ink-4);transition:transform .2s ease}
+.ag-act[open]>summary{background:#EEF4F2;color:var(--ink-2)}
+.ag-act[open]>summary::after{transform:rotate(180deg)}
+.ag-act-ic{flex:none;display:inline-flex;align-items:center;justify-content:center;color:var(--brand)}
+.ag-act-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ag-act-meta{flex:none;font-size:11px;color:var(--ink-4);font-variant-numeric:tabular-nums}
+.ag-dot-ok,.ag-dot-err{flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:700;line-height:1}
+.ag-dot-ok{color:var(--brand-600)}
+.ag-dot-err{color:var(--danger)}
 .ag-spin{flex:none;width:13px;height:13px;border-radius:50%;border:2px solid rgba(0,126,108,.2);border-top-color:var(--brand);animation:ag-spin .75s linear infinite}
 
-/* 展开态工具列表限高并内部滚动：单轮 6-10 次调用也不会把正文回复挤出视口 */
-.ag-trace-steps{border-top:1px solid var(--line-2);padding:4px 6px;display:flex;flex-direction:column;gap:1px;max-height:220px;overflow-y:auto;overscroll-behavior:contain}
-.ag-step{display:flex;flex-direction:column;gap:1px;font-size:11.5px;line-height:1.35;color:var(--ink-2)}
-.ag-step-row{display:flex;align-items:center;gap:5px;min-width:0;line-height:1.4}
-.ag-step-ic{flex:none;width:6px;height:6px;border-radius:50%;background:var(--brand)}
+/* 展开态步骤列表：细竖线串联，限高内部滚动，单轮 6-10 次调用也不挤压正文 */
+.ag-act-steps{margin:4px 0 2px;padding:2px 0 2px 10px;display:flex;flex-direction:column;gap:2px;max-height:220px;overflow-y:auto;overscroll-behavior:contain;border-left:1.5px solid rgba(0,126,108,.14);border-top:0}
+.ag-step{display:flex;flex-direction:column;gap:1px;font-size:11.5px;line-height:1.4;color:var(--ink-2)}
+.ag-step-row{display:flex;align-items:center;gap:6px;min-width:0;line-height:1.5}
+.ag-step-ic{flex:none;width:5px;height:5px;border-radius:50%;background:rgba(0,126,108,.55)}
 .ag-step.is-running .ag-step-ic{background:var(--brand);animation:ag-pulse 1s ease-in-out infinite}
 .ag-step.is-error .ag-step-ic,.ag-step.is-denied .ag-step-ic{background:var(--danger)}
 .ag-step.is-aborted .ag-step-ic{background:var(--ink-4)}
-.ag-step-name{flex:none;font-weight:600;color:var(--ink)}
+.ag-step-name{flex:none;font-weight:500;color:var(--ink)}
 .ag-step-sum{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-3)}
 .ag-step.is-error .ag-step-sum,.ag-step.is-denied .ag-step-sum{color:var(--danger)}
 .ag-step-dur{flex:none;font-size:10.5px;color:var(--ink-4);font-variant-numeric:tabular-nums}
-.ag-step-args{display:flex;align-items:baseline;gap:5px;padding-left:11px;font-size:10.5px;line-height:1.3;color:var(--ink-4)}
-.ag-step-args code{font:10px/1.3 var(--mono);color:var(--ink-3);background:#fff;padding:0 4px;border:1px solid var(--line-2);border-radius:3px}
-/* 已完成条目进一步收敛：参数预览与正文同密度，异常/拒绝/执行中保持完整可读 */
-.ag-step.is-ok .ag-step-args{opacity:.85}
-.ag-step.is-running,.ag-step.is-error,.ag-step.is-denied{padding:2px 0}
-.ag-step-args span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-/* 对话内通用交互卡（克制轻边框，仅承载关键决策与审阅） */
-.ag-card{border:1px solid var(--line);border-radius:var(--r-m);padding:10px 11px;background:#fff;display:flex;flex-direction:column;gap:8px}
+/* 等待首字：Gemini 思考呼吸（星标微旋 + 流光文案 + 三点波浪） */
+.ag-thinking{display:inline-flex;align-items:center;gap:7px;padding:2px 2px 4px;color:var(--brand);animation:ag-rise .3s cubic-bezier(.2,.7,.3,1) both}
+.ag-thinking-txt{font-size:12.5px}
+.ag-dots{display:inline-flex;align-items:center;gap:3px}
+.ag-dots i{width:4px;height:4px;border-radius:50%;background:var(--brand);opacity:.35;animation:ag-dot-wave 1.15s ease-in-out infinite}
+.ag-dots i:nth-child(2){animation-delay:.16s}
+.ag-dots i:nth-child(3){animation-delay:.32s}
+
+/* 对话内通用交互卡：柔和无硬边框，仅承载关键决策与审阅 */
+.ag-card{border:1px solid rgba(16,32,29,.06);border-radius:16px;padding:12px 13px;background:#fff;display:flex;flex-direction:column;gap:8px;box-shadow:0 1px 2px rgba(16,32,29,.03),0 12px 28px -22px rgba(16,32,29,.3);animation:ag-rise .28s cubic-bezier(.2,.7,.3,1) both}
 /* 审批卡：左侧琥珀色竖条 + 更清晰边界，标题/风险清单/操作区三段层次分明 */
-.ag-approval{border-color:rgba(183,121,31,.45);background:#FFFDF9;padding:11px 12px 12px 13px;gap:9px;box-shadow:inset 3px 0 0 rgba(183,121,31,.6),0 1px 2px rgba(16,32,29,.05)}
+.ag-approval{border-color:rgba(183,121,31,.28);background:#FFFCF6;padding:12px 13px 13px 14px;gap:9px;box-shadow:inset 3px 0 0 rgba(183,121,31,.5),0 12px 28px -24px rgba(183,121,31,.45)}
 .ag-approval .ag-card-head{font-size:12.5px;line-height:1.45}
 .ag-approval .ag-risk-list{gap:4px;line-height:1.55}
 .ag-approval .ag-card-acts{gap:8px;padding-top:1px}
 .ag-approval .ag-card-acts button{flex:none;white-space:nowrap}
-#panel .agent-studio .ag-approval .ag-btn-primary{height:30px;padding:0 14px;box-shadow:0 1px 2px rgba(0,100,86,.28)}
-#panel .agent-studio .ag-approval .ag-btn-ghost{height:30px;padding:0 13px}
-.ag-proposal{border-color:rgba(0,126,108,.34);background:#F9FCFB;box-shadow:inset 3px 0 0 rgba(0,126,108,.45)}
+#panel .agent-studio .ag-approval .ag-btn-primary{height:30px;padding:0 14px;border-radius:999px;box-shadow:0 2px 6px -2px rgba(0,100,86,.45)}
+#panel .agent-studio .ag-approval .ag-btn-ghost{height:30px;padding:0 13px;border-radius:999px}
+.ag-proposal{border-color:rgba(0,126,108,.2);background:#F8FCFA;box-shadow:inset 3px 0 0 rgba(0,126,108,.4),0 12px 28px -24px rgba(0,126,108,.5)}
 .ag-proposal .ag-diff-item{padding:5px 7px}
-.ag-err-card{border-color:rgba(179,38,30,.28);background:#FFF9F8}
+.ag-err-card{border-color:rgba(179,38,30,.18);background:#FFF8F7}
 .ag-card-head{display:flex;align-items:center;gap:6px;font-size:12.5px}
 .ag-card-head b{font-weight:600;color:var(--ink)}
 .ag-card-sub{margin-left:auto;font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
-.ag-badge{flex:none;padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:600}
-.ag-badge.is-warn{background:rgba(183,121,31,.14);color:#7A5200}
-.ag-badge.is-brand{background:var(--tint);color:var(--brand-700)}
+.ag-badge{flex:none;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:600}
+.ag-badge.is-warn{background:rgba(183,121,31,.13);color:#7A5200}
+.ag-badge.is-brand{background:#E8F4F1;color:var(--brand-700)}
 .ag-risk-list{padding-left:16px;font-size:12px;color:var(--ink-2);display:flex;flex-direction:column;gap:3px}
 .ag-err-text{font-size:12.5px;color:var(--danger);line-height:1.55}
 .ag-card-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-#panel .agent-studio .ag-btn-primary{height:28px;padding:0 12px;font-size:12px;font-weight:600;color:#fff;background:var(--brand);border-radius:var(--r-s)}
-#panel .agent-studio .ag-btn-primary:hover:not(:disabled){background:var(--brand-600)}
-#panel .agent-studio .ag-btn-ghost{height:28px;padding:0 11px;font-size:12px;color:var(--ink-2);background:#fff;border:1px solid var(--line);border-radius:var(--r-s)}
-#panel .agent-studio .ag-btn-ghost:hover:not(:disabled){border-color:var(--brand);color:var(--brand-600)}
-#panel .agent-studio .ag-mini{height:22px;padding:0 7px;font-size:11px;color:var(--ink-3);background:#fff;border:1px solid var(--line);border-radius:4px}
-#panel .agent-studio .ag-mini:hover:not(:disabled){border-color:var(--brand);color:var(--brand-600);background:var(--tint)}
-#panel .agent-studio .ag-mini.is-brand{color:var(--brand-700);border-color:rgba(0,126,108,.3);background:var(--tint);font-weight:600}
+#panel .agent-studio .ag-btn-primary{height:28px;padding:0 13px;font-size:12px;font-weight:600;color:#fff;background:var(--brand);border-radius:999px;transition:background-color .16s ease,box-shadow .16s ease,transform .16s ease}
+#panel .agent-studio .ag-btn-primary:hover:not(:disabled){background:var(--brand-600);box-shadow:0 6px 16px -8px rgba(0,126,108,.7);transform:translateY(-1px)}
+#panel .agent-studio .ag-btn-ghost{height:28px;padding:0 12px;font-size:12px;color:var(--ink-2);background:#fff;border:1px solid rgba(16,32,29,.1);border-radius:999px;transition:border-color .16s ease,color .16s ease,background-color .16s ease}
+#panel .agent-studio .ag-btn-ghost:hover:not(:disabled){border-color:rgba(0,126,108,.4);color:var(--brand-600);background:#F4F9F7}
+#panel .agent-studio .ag-mini{height:22px;padding:0 8px;font-size:11px;color:var(--ink-3);background:#fff;border:1px solid rgba(16,32,29,.1);border-radius:999px;transition:border-color .16s ease,color .16s ease,background-color .16s ease}
+#panel .agent-studio .ag-mini:hover:not(:disabled){border-color:rgba(0,126,108,.4);color:var(--brand-600);background:#F4F9F7}
+#panel .agent-studio .ag-mini.is-brand{color:var(--brand-700);border-color:rgba(0,126,108,.24);background:#E8F4F1;font-weight:600}
 
-.ag-inline-note{padding:4px 9px;border-radius:var(--r-s);background:var(--bg);font-size:11.5px;color:var(--ink-3)}
-.ag-inline-note.is-ok{background:rgba(0,126,108,.07);color:var(--brand-700)}
-.ag-inline-note.is-warn{background:rgba(183,121,31,.09);color:#7A5200}
+.ag-inline-note{padding:5px 10px;border-radius:10px;background:#F4F7F6;font-size:11.5px;color:var(--ink-3)}
+.ag-inline-note.is-ok{background:#EDF7F4;color:var(--brand-700)}
+.ag-inline-note.is-warn{background:#FFF8EC;color:#7A5200}
 
 /* 内联 Diff 与已应用变更折叠条 */
-.ag-changes{border:1px solid var(--line-2);border-radius:var(--r-s);background:#fafcfc}
-.ag-changes>summary{display:flex;align-items:center;gap:6px;padding:6px 9px;font-size:12px;color:var(--ink-2);cursor:pointer;list-style:none}
+.ag-changes{border:1px solid rgba(16,32,29,.06);border-radius:12px;background:#F7FAFA}
+.ag-changes>summary{display:flex;align-items:center;gap:6px;padding:6px 10px;font-size:12px;color:var(--ink-2);cursor:pointer;list-style:none}
 .ag-changes>summary::-webkit-details-marker{display:none}
 .ag-changes-title{flex:1 1 auto;font-weight:500}
 .ag-undo-btn{margin-left:auto}
 .ag-diff-list{display:flex;flex-direction:column;gap:4px;padding:4px 6px 6px}
 .ag-proposal .ag-diff-list{padding:0}
-.ag-diff-item{border:1px solid var(--line-2);border-radius:var(--r-s);background:#fff;padding:4px 6px}
+.ag-diff-item{border:1px solid rgba(16,32,29,.06);border-radius:8px;background:#fff;padding:4px 6px}
 .ag-diff-item.is-reverted{opacity:.55}
 .ag-diff-row{display:flex;align-items:flex-start;gap:5px;min-width:0}
 .ag-diff-check{flex:none;display:inline-flex;align-items:center;padding-top:2px}
 .ag-diff-check input{margin:0;accent-color:var(--brand)}
-.ag-kind{flex:none;margin-top:2px;padding:0 5px;border-radius:3px;font-size:10px;font-weight:600;line-height:1.6}
+.ag-kind{flex:none;margin-top:2px;padding:0 5px;border-radius:4px;font-size:10px;font-weight:600;line-height:1.6}
 .ag-kind.is-add{background:rgba(0,126,108,.12);color:var(--brand-700)}
 .ag-kind.is-edit{background:rgba(27,108,179,.1);color:#154F88}
 .ag-kind.is-del{background:rgba(179,38,30,.1);color:var(--danger)}
@@ -91,21 +95,21 @@
 .ag-diff-det>summary em{margin-left:5px;font-style:normal;font-size:10.5px;color:var(--ink-4)}
 .ag-diff-ops{flex:none;display:inline-flex;gap:4px}
 .ag-diff-sides{margin-top:5px;display:flex;flex-direction:column;gap:4px}
-.ag-side{padding:5px 7px;border-radius:4px;font-size:11.5px;line-height:1.55}
+.ag-side{padding:5px 7px;border-radius:6px;font-size:11.5px;line-height:1.55}
 .ag-side i{display:block;font-style:normal;font-size:10px;font-weight:600;color:var(--ink-4);margin-bottom:2px}
 .ag-side p{white-space:pre-wrap;overflow-wrap:anywhere}
 .ag-before{background:rgba(179,38,30,.05);color:var(--ink-3)}
 .ag-after{background:rgba(0,126,108,.06);color:var(--ink)}
 
-/* 底部轻量元信息 */
-.ag-turn-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:20px;padding-top:2px}
+/* 底部仅保留用户操作，不展示技术遥测 */
+.ag-turn-foot{display:flex;align-items:center;justify-content:flex-start;gap:8px;min-height:22px;padding-top:2px}
 .ag-turn-meta{font-size:11px;line-height:1.6;color:var(--ink-4);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .ag-turn-acts{display:inline-flex;gap:5px}
 
 /* 通用对话内交互卡（ask_user 协议渲染） */
-.ag-ix-card{border-color:rgba(0,126,108,.3);background:#FAFCFB}
-.ag-ix-done{padding:8px 10px;gap:6px;background:var(--bg);border-color:var(--line-2)}
-.ag-ix-done.is-ok{background:#F5FBF9;border-color:rgba(0,126,108,.18)}
+.ag-ix-card{border-color:rgba(0,126,108,.18);background:#F9FCFB}
+.ag-ix-done{padding:8px 10px;gap:6px;background:#F7FAFA;border-color:rgba(16,32,29,.06)}
+.ag-ix-done.is-ok{background:#F2FAF7;border-color:rgba(0,126,108,.16)}
 .ag-ix-intro{font-size:12px;color:var(--ink-3);line-height:1.55}
 .ag-ix-fields{display:flex;flex-direction:column;gap:10px}
 .ag-ix-field{display:flex;flex-direction:column;gap:4px}
@@ -113,17 +117,17 @@
 .ag-req{margin-left:3px;font-style:normal;color:var(--danger)}
 .ag-ix-desc{font-size:11.5px;color:var(--ink-3);line-height:1.45}
 .ag-ix-opts{display:flex;flex-direction:column;gap:4px}
-#panel .agent-studio .ag-ix-opt{display:flex;align-items:flex-start;gap:7px;padding:6px 8px;border:1px solid var(--line-2);border-radius:var(--r-s);background:#fff;cursor:pointer;transition:border-color .14s ease,background-color .14s ease}
-#panel .agent-studio .ag-ix-opt:hover{border-color:rgba(0,126,108,.35);background:#F7FBFA}
-#panel .agent-studio .ag-ix-opt:has(input:checked){border-color:var(--brand);background:var(--tint)}
+#panel .agent-studio .ag-ix-opt{display:flex;align-items:flex-start;gap:7px;padding:6px 8px;border:1px solid rgba(16,32,29,.07);border-radius:10px;background:#fff;cursor:pointer;transition:border-color .16s ease,background-color .16s ease,box-shadow .16s ease}
+#panel .agent-studio .ag-ix-opt:hover{border-color:rgba(0,126,108,.32);background:#F7FBFA}
+#panel .agent-studio .ag-ix-opt:has(input:checked){border-color:rgba(0,126,108,.55);background:#EDF7F4;box-shadow:0 0 0 3px rgba(0,126,108,.08)}
 .ag-ix-opt input[type=radio],.ag-ix-opt input[type=checkbox]{margin:3px 0 0;flex:none;accent-color:var(--brand)}
 .ag-ix-opt-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
 .ag-ix-opt-top{display:flex;align-items:center;gap:5px;min-width:0}
 .ag-ix-opt-top b{font-size:12.5px;font-weight:500;color:var(--ink);line-height:1.35}
 .ag-ix-opt-body small{font-size:11px;color:var(--ink-3);line-height:1.4}
 .ag-ix-badge{flex:none;padding:0 5px;border-radius:999px;font-style:normal;font-size:10px;background:var(--bg);color:var(--ink-3);border:1px solid var(--line-2)}
-.ag-ix-input,.ag-ix-textarea{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:var(--r-s);background:#fff;color:var(--ink);font:12.5px/1.5 var(--sans)}
-.ag-ix-input:focus,.ag-ix-textarea:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 2px rgba(0,126,108,.12)}
+.ag-ix-input,.ag-ix-textarea{width:100%;padding:6px 9px;border:1px solid rgba(16,32,29,.1);border-radius:10px;background:#fff;color:var(--ink);font:12.5px/1.5 var(--sans);transition:border-color .16s ease,box-shadow .16s ease}
+.ag-ix-input:focus,.ag-ix-textarea:focus{outline:none;border-color:rgba(0,126,108,.5);box-shadow:0 0 0 3px rgba(0,126,108,.1)}
 #panel .agent-studio .ag-ix-check{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2);cursor:pointer}
 .ag-ix-check input{accent-color:var(--brand)}
 .ag-ix-err{font-size:11.5px;color:var(--danger)}
@@ -134,31 +138,46 @@
 .ag-ix-sum-row span{color:var(--ink-2);font-weight:500;overflow-wrap:anywhere}
 
 /* 资料引用溯源芯片 */
-.ag-citations{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding-top:4px}
+.ag-citations{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding-top:2px}
 .ag-cite-k{font-size:11px;color:var(--ink-4)}
-#panel .agent-studio .ag-cite-chip{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;background:var(--bg);border:1px solid var(--line);font-size:11.5px;color:var(--brand-700);max-width:100%}
-#panel .agent-studio .ag-cite-chip:hover{background:var(--tint);border-color:var(--brand)}
+#panel .agent-studio .ag-cite-chip{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 9px;border-radius:999px;background:#F4F7F6;border:0;font-size:11.5px;color:var(--brand-700);max-width:100%;transition:background-color .16s ease,color .16s ease}
+#panel .agent-studio .ag-cite-chip:hover{background:#E8F4F1;color:var(--brand-600)}
 #panel .agent-studio .ag-cite-chip span{min-width:0;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* 附件芯片交互与内联上传进度条、AI 独立拖拽蒙层 */
 .ag-uploads{display:flex;flex-direction:column;gap:4px}
-.ag-up-row{display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:var(--r-s);background:var(--bg);font-size:11.5px;color:var(--ink-2)}
+.ag-up-row{display:flex;align-items:center;gap:6px;padding:4px 9px;border-radius:10px;background:#F4F7F6;font-size:11.5px;color:var(--ink-2)}
 .ag-up-row b{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
 .ag-up-row em{flex:none;font-style:normal;color:var(--brand-600);font-size:11px}
 /* 引用芯片内部：作用域徽章 / 文件名 / 删除按钮三段互不挤压
    注意：全局 button 为 inline-flex + justify-content:center，文件名按钮必须改回 block 才能正确左对齐省略，
    否则长文件名会在 170px 内被居中裁切、看起来与作用域徽章重叠。 */
-#panel .agent-studio .ag-chip-scope{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:2px;height:18px;padding:0 6px;border-radius:999px;background:rgba(0,126,108,.1);font-size:10.5px;font-weight:600;line-height:1;color:var(--brand-700);white-space:nowrap;cursor:pointer;transition:background-color .14s ease}
+#panel .agent-studio .ag-chip-scope{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:2px;height:18px;padding:0 6px;border-radius:999px;background:rgba(0,126,108,.1);font-size:10.5px;font-weight:600;line-height:1;color:var(--brand-700);white-space:nowrap;cursor:pointer;transition:background-color .16s ease}
 #panel .agent-studio .ag-chip-scope:hover{background:rgba(0,126,108,.18)}
 #panel .agent-studio .ag-chip-open{flex:1 1 auto;min-width:0;display:block;height:18px;line-height:18px;padding:0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-size:11.5px;color:inherit;cursor:pointer}
 #panel .agent-studio .ag-chip-open:hover{text-decoration:underline}
 #panel .agent-studio .ag-u-tag.is-link{cursor:pointer;color:var(--brand-700)}
-#panel .agent-studio .ag-u-tag.is-link:hover{background:var(--tint);border-color:rgba(0,126,108,.3)}
+#panel .agent-studio .ag-u-tag.is-link:hover{background:#E8F4F1}
 .ag-pop-sec{padding:6px 8px 3px;font-size:10.5px;font-weight:600;letter-spacing:.02em;color:var(--ink-4)}
-.ag-drop-hint{position:absolute;inset:8px;z-index:45;display:flex;align-items:center;justify-content:center;padding:20px;border:1.5px dashed var(--brand);border-radius:var(--r-m);background:rgba(244,250,248,.94);box-shadow:0 8px 24px -14px rgba(0,126,108,.4);color:var(--brand-700);font-size:13px;font-weight:600;line-height:1.6;text-align:center;pointer-events:none}
+.ag-drop-hint{position:absolute;inset:8px;z-index:45;display:flex;align-items:center;justify-content:center;padding:20px;border:1.5px dashed rgba(0,126,108,.6);border-radius:18px;background:rgba(244,250,248,.94);box-shadow:0 8px 24px -14px rgba(0,126,108,.4);color:var(--brand-700);font-size:13px;font-weight:600;line-height:1.6;text-align:center;pointer-events:none}
 
+/* ── 微动画 ── */
 @keyframes ag-spin{to{transform:rotate(360deg)}}
 @keyframes ag-pulse{0%,100%{opacity:1}50%{opacity:.35}}
+/* 文字流光：青绿高光自左向右扫过 */
+@keyframes ag-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+/* 星标呼吸微旋 */
+@keyframes ag-sparkle-live{0%,100%{transform:rotate(0deg) scale(1);opacity:1}50%{transform:rotate(18deg) scale(1.14);opacity:.82}}
+/* 新消息/卡片柔和上浮淡入 */
+@keyframes ag-rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+/* 三点思考波浪 */
+@keyframes ag-dot-wave{0%,60%,100%{transform:translateY(0);opacity:.35}30%{transform:translateY(-3px);opacity:1}}
+
+.ag-spark{display:inline-flex;align-items:center;justify-content:center;color:var(--brand);animation:ag-sparkle-live 2.4s ease-in-out infinite}
+.is-shimmer{background:linear-gradient(90deg,var(--ink-3,#5B6B67) 0%,var(--brand,#007E6C) 45%,var(--ink-3,#5B6B67) 90%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:ag-shimmer 2s linear infinite}
+
 @media (prefers-reduced-motion:reduce){
   .agent-studio *,.agent-studio *::before,.agent-studio *::after{animation:none!important;transition:none!important}
+  .agent-studio .is-shimmer{background:none;color:var(--ink-3,#5B6B67)}
+  .agent-studio .ag-dots i{opacity:.55}
 }
