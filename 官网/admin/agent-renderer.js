@@ -12,6 +12,8 @@ const ic = (name, size = 14) => { try { return icon(name, size) || ''; } catch {
 const fmtNum = n => (n !== '' && n != null && Number.isFinite(+n) ? Math.round(+n).toLocaleString('zh-CN') : '0');
 const fmtDur = ms => (!ms || ms < 10 ? '' : ms < 1000 ? ms + 'ms' : (ms / 1000).toFixed(1) + 's');
 
+const CHAT_ICON = '<svg class="ag-thread-ic" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 3.4h9.6a1 1 0 0 1 1 1v5.7a1 1 0 0 1-1 1H7.3L4.2 13.4v-2.3H3.2a1 1 0 0 1-1-1V4.4a1 1 0 0 1 1-1z"/></svg>';
+
 export const TOOL_LABELS = {
   get_document: '读取组件',
   get_outline: '查看大纲',
@@ -433,13 +435,12 @@ export function createAgentRenderer(panel) {
     itemNodes.clear();
     panel.innerHTML =
       `<div class="agent-studio">` +
-        `<div class="ag-bar">` +
+        `<div class="ag-bar" data-a="ai">` +
           `<button type="button" class="ag-thread-btn" data-a="agentThreads" title="切换或管理历史对话">` +
-            `<span class="ag-thread-title">新对话</span><span class="ag-caret">▾</span>` +
+            `${CHAT_ICON}<span class="ag-thread-title">新对话</span><span class="ag-caret">▾</span>` +
           `</button>` +
           `<button type="button" class="ag-icon-btn" data-a="agentNewThread" title="新建对话" aria-label="新建对话">${ic('plus', 14)}</button>` +
           `<span class="ag-bar-gap"></span>` +
-          `<button type="button" class="ag-pill ag-model-pill" data-a="settings" title="切换模型">${ic('sparkle', 12)}<span>选择模型</span></button>` +
           `<button type="button" class="ag-icon-btn" data-a="agentMore" title="更多操作" aria-label="更多操作">${ic('more', 14)}</button>` +
         `</div>` +
         `<div class="ag-stream" id="agent-log" aria-live="polite"></div>` +
@@ -454,6 +455,7 @@ export function createAgentRenderer(panel) {
               `<button type="button" class="ag-icon-btn" data-a="agentRefMenu" title="引用资料或组件 (@)">@</button>` +
               `<button type="button" class="ag-icon-btn" data-a="agentSkillMenu" title="选择技能 (/)">/</button>` +
               `<span class="ag-live-status"></span>` +
+              `<button type="button" class="ag-pill ag-model-pill" data-a="settings" title="切换模型">${ic('sparkle', 12)}<span>选择模型</span></button>` +
               `<button type="button" class="ag-stop-btn" data-a="agentStop" hidden>${ic('x', 13)}停止</button>` +
               `<button type="button" class="ag-send-btn" data-a="agentSend" title="发送 (Enter)" aria-label="发送">${ic('publish', 15)}<span class="ag-sr-only">发送</span></button>` +
             `</div>` +
