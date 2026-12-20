@@ -171,6 +171,21 @@ export function createAgent(api) {
   let frame = null;
   let saveTimer = null;
   let draftLoadSeq = 0;
+  let openPopoverKey = '';
+
+  function openPopover(key, html, anchor) {
+    if (!html) {
+      closePopover();
+      return;
+    }
+    openPopoverKey = key || '';
+    renderer.showPopover(html, anchor);
+  }
+
+  function closePopover() {
+    openPopoverKey = '';
+    renderer.hidePopover();
+  }
 
   const turnSnapshots = new Map();
   const pendingApprovals = new Map();
@@ -340,7 +355,7 @@ export function createAgent(api) {
   function reset(nextDraftId = api.id) {
     abortActive();
     clearTimeout(saveTimer);
-    renderer.hidePopover();
+    closePopover();
     turnSnapshots.clear();
     thread = createEmptyThread(nextDraftId, thread.permissionMode || loadSavedPermissionMode());
     input = '';
@@ -358,7 +373,7 @@ export function createAgent(api) {
     const seq = ++draftLoadSeq;
     abortActive();
     clearTimeout(saveTimer);
-    renderer.hidePopover();
+    closePopover();
     turnSnapshots.clear();
     input = '';
     explicitSkill = '';
@@ -467,7 +482,7 @@ export function createAgent(api) {
     if (!modelOf(api) || (config.provider === 'direct' && !config.url)) {
       return $('[data-a="settings"]', panel)?.click();
     }
-    renderer.hidePopover();
+    closePopover();
     const owner = thread;
     await ensureSkillCatalog();
     await syncMaterials();
@@ -1100,7 +1115,8 @@ export function createAgent(api) {
         `<button type="button" class="ag-pop-del" data-a="agentDeleteThread" data-v="${esc(t.id)}" title="删除对话（不影响资料库）">×</button>` +
       `</div>`;
     }).join('');
-    renderer.showPopover(
+    openPopover(
+      'agentThreads',
       `<div class="ag-pop-head"><span>本稿历史对话</span><button type="button" class="ag-mini" data-a="agentNewThread">+ 新对话</button></div>` +
       (rows || '<p class="ag-pop-empty">发送首条消息后自动保存对话记录</p>'),
       anchor
@@ -1114,7 +1130,7 @@ export function createAgent(api) {
         `<b>${esc(m.title)}${on ? ' ✓' : ''}</b><small>${esc(m.description)}</small>` +
       `</button>`;
     }).join('');
-    renderer.showPopover(`<div class="ag-pop-head"><span>Agent 权限模式</span></div>${rows}`, anchor);
+    openPopover('agentModeMenu', `<div class="ag-pop-head"><span>执行模式切换</span></div>${rows}`, anchor);
   }
 
   function openSkillPopover(anchor) {
@@ -1124,7 +1140,7 @@ export function createAgent(api) {
         `<b>/${esc(s.label)}</b><small>${esc(s.description)}</small>` +
       `</button>`;
     }).join('');
-    renderer.showPopover(`<div class="ag-pop-head"><span>可选技能（默认由 Agent 自主发现）</span></div>${rows}`, anchor);
+    openPopover('agentSkillMenu', `<div class="ag-pop-head"><span>可选技能（默认由 Agent 自主发现）</span></div>${rows}`, anchor);
   }
 
   function openRefPopover(anchor, filter = '') {
@@ -1158,7 +1174,8 @@ export function createAgent(api) {
         `</button>`
       ).join(''));
     }
-    renderer.showPopover(
+    openPopover(
+      'agentRefMenu',
       `<div class="ag-pop-head"><span>@ 引用资料或文章组件</span><button type="button" class="ag-mini" data-a="materials">资料库</button></div>` +
       (parts.join('') || '<p class="ag-pop-empty">没有匹配项，可拖入文件到 AI 面板上传</p>'),
       anchor
@@ -1173,7 +1190,8 @@ export function createAgent(api) {
       ['draft', '草稿资料', '与当前文章长期绑定'],
       ['public', '公共资料', '跨文章长期复用']
     ];
-    renderer.showPopover(
+    openPopover(
+      'agentChipScope',
       `<div class="ag-pop-head"><span>调整「${esc(mat.name.slice(0, 14))}」作用域</span></div>` +
       opts.map(([sc, t, d]) => {
         const on = mat.scope === sc ? ' is-on' : '';
@@ -1186,8 +1204,18 @@ export function createAgent(api) {
   }
 
   function openMorePopover(anchor) {
-    renderer.showPopover(
+    const modeRows = Object.values(PERMISSION_MODES).map(m => {
+      const on = m.id === thread.permissionMode ? ' is-on' : '';
+      return `<button type="button" class="ag-pop-item${on}" data-a="agentSetMode" data-v="${esc(m.id)}">` +
+        `<b>执行模式 · ${esc(m.title)}${on ? ' ✓' : ''}</b><small>${esc(m.description)}</small>` +
+      `</button>`;
+    }).join('');
+    openPopover(
+      'agentMore',
       `<div class="ag-pop-head"><span>更多与回退工具</span></div>` +
+      `<div class="ag-pop-sec">执行模式切换（协作 / 审阅 / 自主）</div>` +
+      modeRows +
+      `<div class="ag-pop-sec">资料与设置</div>` +
       `<button type="button" class="ag-pop-item" data-a="materials"><b>打开统一资料库</b><small>管理临时、本稿与公共参考资料</small></button>` +
       `<button type="button" class="ag-pop-item" data-a="analyze"><b>视觉试题简析（旧版回退）</b><small>支持扫描件图片视觉识别</small></button>` +
       `<button type="button" class="ag-pop-item" data-a="layout"><b>选段排版（旧版回退）</b><small>将选中段落转为 Markdown 排版</small></button>` +
@@ -1264,7 +1292,13 @@ export function createAgent(api) {
     }
     if (active) return;
 
-    renderer.hidePopover();
+    const TOGGLE_POPOVERS = new Set(['agentThreads', 'agentMore', 'agentRefMenu', 'agentSkillMenu']);
+    if (TOGGLE_POPOVERS.has(a) && openPopoverKey === a) {
+      closePopover();
+      return;
+    }
+
+    closePopover();
 
     switch (a) {
       case 'agentSend':
@@ -1505,7 +1539,7 @@ export function createAgent(api) {
         } else if (input === '/') {
           ensureSkillCatalog().then(() => openSkillPopover(e.target));
         } else {
-          renderer.hidePopover();
+          closePopover();
         }
       }
     });
@@ -1544,7 +1578,7 @@ export function createAgent(api) {
     panel.addEventListener('keydown', e => {
       if (e.target.id === 'agent-prompt') {
         if (e.key === 'Escape') {
-          renderer.hidePopover();
+          closePopover();
           return;
         }
         if (e.key === 'Enter' && !e.isComposing && !e.shiftKey) {
@@ -1596,7 +1630,7 @@ export function createAgent(api) {
     });
     document.addEventListener('pointerdown', e => {
       if (!e.target.closest('.ag-popover, .ag-bar, .ag-composer-bar, .ag-chips')) {
-        renderer.hidePopover();
+        closePopover();
       }
     });
   }

@@ -4,7 +4,6 @@
 
 import { renderMarkdown } from './markdown-view.js';
 import { renderInteractionCard } from './interactions.js';
-import { PERMISSION_MODES } from './permissions.js';
 import { SCOPE_LABELS, ACCEPTED_MATERIAL_EXTS } from './materials.js';
 
 const tx = s => esc(s == null ? '' : String(s));
@@ -419,7 +418,6 @@ export function createAgentRenderer(panel) {
   const itemNodes = new Map();
   let streamEl = null;
   let barTitleEl = null;
-  let modeBtnEl = null;
   let modelBtnEl = null;
   let uploadsEl = null;
   let chipsEl = null;
@@ -441,7 +439,6 @@ export function createAgentRenderer(panel) {
           `</button>` +
           `<button type="button" class="ag-icon-btn" data-a="agentNewThread" title="新建对话" aria-label="新建对话">${ic('plus', 14)}</button>` +
           `<span class="ag-bar-gap"></span>` +
-          `<button type="button" class="ag-pill ag-mode-pill" data-a="agentModeMenu" title="切换 Agent 权限模式">协作 ▾</button>` +
           `<button type="button" class="ag-pill ag-model-pill" data-a="settings" title="切换模型">${ic('sparkle', 12)}<span>选择模型</span></button>` +
           `<button type="button" class="ag-icon-btn" data-a="agentMore" title="更多操作" aria-label="更多操作">${ic('more', 14)}</button>` +
         `</div>` +
@@ -468,7 +465,6 @@ export function createAgentRenderer(panel) {
     mounted = true;
     streamEl = panel.querySelector('#agent-log');
     barTitleEl = panel.querySelector('.ag-thread-title');
-    modeBtnEl = panel.querySelector('.ag-mode-pill');
     modelBtnEl = panel.querySelector('.ag-model-pill');
     uploadsEl = panel.querySelector('.ag-uploads');
     chipsEl = panel.querySelector('.ag-chips');
@@ -504,7 +500,7 @@ export function createAgentRenderer(panel) {
         ];
     return `<div class="ag-welcome">` +
       `<div class="ag-welcome-mark"><span class="ag-spark">${ic('sparkle', 20)}</span></div>` +
-      `<span class="ag-welcome-eyebrow">钱塘化韵 AI 工作台</span>` +
+      `<span class="ag-welcome-eyebrow">化韵助手</span>` +
       `<h4>你好，今天想编辑什么？</h4>` +
       `<p>可拖入 PDF、Word、图片或 Markdown 作为参考资料（不污染画布），输入 @ 引用资料或组件。</p>` +
       `<div class="ag-starters">` +
@@ -650,11 +646,7 @@ export function createAgentRenderer(panel) {
   }
 
   function renderHeaderAndComposer(vm) {
-    const modeInfo = PERMISSION_MODES[vm.permissionMode] || PERMISSION_MODES.collaborative;
     barTitleEl.textContent = vm.threadTitle || '新对话';
-    modeBtnEl.textContent = `${modeInfo.label} ▾`;
-    modeBtnEl.dataset.mode = modeInfo.id;
-    modeBtnEl.title = `${modeInfo.title}：${modeInfo.description}`;
 
     const modelLabel = vm.model || '选择模型';
     const modelSpan = modelBtnEl.querySelector('span');
