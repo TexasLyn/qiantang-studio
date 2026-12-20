@@ -268,17 +268,16 @@ function format(command,value){
   if(command==='copyText')return navigator.clipboard.writeText(selection.toString()).then(()=>toast('文字已复制'))
   if(!document.execCommand(command,false,value))toast('请在可排版的正文中选择文字')
 }
-const BRAND_COLORS=['#007E6C','#005A4D','#2C3533','#5A6B68','#1D5FA7','#B3261E','#B7791F','#6B3FA0']
+const BRAND_COLORS=[['#007E6C','钱塘玉青'],['#005A4D','深碧'],['#2C3533','墨炭'],['#5A6B68','松烟'],['#1D5FA7','群青'],['#B3261E','朱砂'],['#B7791F','琥珀'],['#6B3FA0','紫绀']]
 const bodySettings=()=>{
   const s=doc?.settings||{}
-  return {bodySize:Number(s.bodySize)||15,bodyLineHeight:Number(s.bodyLineHeight)||1.85,bodyBold:!!s.bodyBold}
+  return {bodySize:Number(s.bodySize)||15,bodyLineHeight:Number(s.bodyLineHeight)||1.85}
 }
 function paintTypography(){
-  const {bodySize,bodyLineHeight,bodyBold}=bodySettings()
+  const {bodySize,bodyLineHeight}=bodySettings()
   paper.style.setProperty('--paper-body-size',bodySize+'px')
   paper.style.setProperty('--paper-body-lh',String(bodyLineHeight))
-  paper.style.setProperty('--paper-body-weight',bodyBold?'700':'400')
-  const sizeSel=$('#bodySizeSel'),lhSel=$('#bodyLhSel'),boldBtn=$('#bodyBoldBtn')
+  const sizeSel=$('#bodySizeSel'),lhSel=$('#bodyLhSel')
   const syncSel=(sel,val,unit)=>{
     if(!sel||document.activeElement===sel)return
     const key=String(val)
@@ -287,7 +286,6 @@ function paintTypography(){
   }
   syncSel(sizeSel,bodySize,'px')
   syncSel(lhSel,bodyLineHeight,'倍')
-  if(boldBtn){boldBtn.classList.toggle('active',bodyBold);boldBtn.setAttribute('aria-pressed',String(bodyBold))}
 }
 function setBodySetting(key,value){
   mutate(d=>{d.settings={...(d.settings||{}),[key]:value}})
@@ -348,8 +346,8 @@ async function pickScreenColor(){
     if(res?.sRGBHex)commitInk(res.sRGBHex)
   }catch{}
 }
-function inkChip(c,cur){
-  return `<button type="button" class="ink-chip${c===cur?' active':''}" data-ink="${c}" style="background:${c}" title="${c}" aria-label="${c}"></button>`
+function inkChip(c,cur,name){
+  return `<button type="button" class="ink-chip${c===cur?' active':''}" data-ink="${c}" style="background:${c}" title="${name||c}" aria-label="${name||c}"></button>`
 }
 function inkPopup(){
   if(!inkPop){
@@ -393,15 +391,17 @@ function openInkMenu(e){
   saveInkRange()
   const cur=currentInk(),recent=recentColors(),[r,g,b]=hexToRgb(cur)
   pop.innerHTML=
-    `<div class="ink-sec"><h5>品牌主题色</h5><div class="ink-row">${BRAND_COLORS.map(c=>inkChip(c,cur)).join('')}</div></div>`+
-    `<div class="ink-sec"><h5>最近使用</h5><div class="ink-row">${recent.length?recent.map(c=>inkChip(c,cur)).join(''):'<small class="ink-empty">暂无最近使用</small>'}</div></div>`+
-    `<div class="ink-sec"><h5>自由选色</h5><div class="ink-row">`+
+    `<section class="ink-sec"><h5>品牌主题色</h5><div class="ink-grid">${BRAND_COLORS.map(([c,n])=>inkChip(c,cur,n)).join('')}</div></section>`+
+    `<section class="ink-sec"><h5>最近使用</h5>`+
+      (recent.length?`<div class="ink-grid">${recent.map(c=>inkChip(c,cur)).join('')}</div>`:'<p class="ink-empty">暂无记录，选色后自动出现在这里</p>')+
+    `</section>`+
+    `<section class="ink-sec"><h5>自由选色</h5><div class="ink-free">`+
       `<input type="color" class="ink-native" value="${cur.toLowerCase()}" title="自由选色" aria-label="自由选色">`+
-      ('EyeDropper' in window?`<button type="button" class="ink-pick" data-ink-pick title="屏幕取色" aria-label="屏幕取色">取色</button>`:'')+
-      `<label class="ink-f"><span>HEX</span><input type="text" class="ink-hex-in" maxlength="7" value="${cur}" spellcheck="false" autocomplete="off"></label>`+
-    `</div><div class="ink-row ink-rgb">`+
-      [['r',r],['g',g],['b',b]].map(([k,v])=>`<label class="ink-f"><span>${k.toUpperCase()}</span><input type="number" class="ink-${k}" min="0" max="255" step="1" value="${v}"></label>`).join('')+
-    `</div></div>`
+      ('EyeDropper' in window?`<button type="button" class="ink-pick" data-ink-pick title="屏幕取色" aria-label="屏幕取色">吸管</button>`:'')+
+      `<label class="ink-hex"><span>#</span><input type="text" class="ink-hex-in" maxlength="7" value="${cur}" spellcheck="false" autocomplete="off" aria-label="HEX"></label>`+
+    `</div><div class="ink-rgb">`+
+      [['r',r],['g',g],['b',b]].map(([k,v])=>`<label class="ink-num"><span>${k.toUpperCase()}</span><input type="number" class="ink-${k}" min="0" max="255" step="1" value="${v}" aria-label="${k.toUpperCase()}"></label>`).join('')+
+    `</div></section>`
   pop.hidden=false
   const anchor=e?.target?.closest?.('#inkBtn')||$('#inkBtn')
   const rect=anchor?.getBoundingClientRect()
@@ -414,7 +414,6 @@ async function act(a,v,e){
   const b=selectedBlock()
   const editSelected=fn=>mutate(d=>fn(d.blocks.find(x=>x.id===b.id)))
   if(a==='inkMenu')return openInkMenu(e)
-  if(a==='toggleBodyBold'){const next=!bodySettings().bodyBold;setBodySetting('bodyBold',next);return}
   if(a.startsWith('agent'))return agent.action(a,v,e)
   if(a==='undo'||a==='redo')return travel(a==='undo')
   if(['bold','italic','underline','superscript','subscript','removeFormat','copyText'].includes(a))return format(a)

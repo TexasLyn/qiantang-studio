@@ -8,7 +8,6 @@ export function toolbar(){
     `<button type="button" id="inkBtn" class="ink-btn" data-a="inkMenu" title="文字颜色" aria-label="文字颜色"><span class="ink-swatch" style="background:#007e6c"></span></button><input type="hidden" id="ink" value="#007e6c">`+
     `<select id="bodySizeSel" class="tb-sel" title="正文字号" aria-label="正文字号"><option value="14">14px</option><option value="15">15px</option><option value="16">16px</option><option value="17">17px</option><option value="18">18px</option></select>`+
     `<select id="bodyLhSel" class="tb-sel" title="正文行距" aria-label="正文行距"><option value="1.6">1.6倍</option><option value="1.75">1.75倍</option><option value="1.85">1.85倍</option><option value="2">2.0倍</option><option value="2.15">2.15倍</option></select>`+
-    `<button type="button" id="bodyBoldBtn" class="tb-toggle" data-a="toggleBodyBold" title="正文全局粗体">正文加粗</button>`+
     '<i></i>'+tool('import','导入文件','upload')+tool('focus','专注编辑','focus')
 }
 export const field=(obj,k,hint,cls='',plain=false)=>`<div class="field ${cls}" contenteditable="${plain?'plaintext-only':'true'}" data-field="${k}" role="textbox" aria-label="${hint}" data-empty="${hint}" spellcheck="false">${plain?esc(obj[k]):sanitizeRich(obj[k])}</div>`
