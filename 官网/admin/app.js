@@ -8,7 +8,7 @@ import {config,restoreChoice} from './ai.js'
 import {openDialog,closeDialog,preview} from './dialogs.js'
 
 const paper=$('#paper'),menu=$('#menu'),picker=$('#files')
-let version=0, agent, doc, id, rev, state, selected, side='outline', panel='flow'
+let version=0, agent, doc, id, rev, state, selected, side='outline', panel='ai'
 let materials=[], matScope='all', matQuery='', matUploads=[]
 let past=[],future=[],typing=null,edited=0,saved=0,pending,timer,msgTimer,group='',drag,range,openSeq=0
 function toast(message){
@@ -30,8 +30,14 @@ function renderTree(){
   }
   $('#tree').innerHTML=tree(doc,side)
 }
+const LEFT_TABS={outline:'0',pages:'1',materials:'2'}
+function syncLeftTabs(){
+  const tabs=$('#left .tabs')
+  if(tabs)tabs.dataset.activeIdx=LEFT_TABS[side]||'0'
+}
 function sidebar(){
   renderTree()
+  syncLeftTabs()
   if(panel==='ai')agent.paint()
   else $('#panel').innerHTML=workflow(doc,{...state,live:state.drafts.find(x=>x.id===id)?.live})
   for(const el of $$('.tabs button'))el.classList.toggle('active',[panel,side].includes(el.dataset.a))
@@ -62,6 +68,7 @@ async function uploadMaterialsToLibrary(fileList){
 function render(){
   typing=null;range=null
   paper.innerHTML=canvas(doc)
+  paintTypography()
   sidebar()
 }
 function status(text){
@@ -207,7 +214,7 @@ const api={
   setLive(live){state.drafts.find(x=>x.id===id).live=live;sidebar()}
 }
 function collapse(){document.body.classList.remove('left-open','right-open')}
-function hide(){menu.hidden=true}
+function hide(){menu.hidden=true;if(inkPop)inkPop.hidden=true}
 function popup(e,options){
   e.preventDefault()
   menu.innerHTML=options.map(([a,t,v='',c=''])=>btn(a,t,'',c,v)).join('')
@@ -261,9 +268,153 @@ function format(command,value){
   if(command==='copyText')return navigator.clipboard.writeText(selection.toString()).then(()=>toast('文字已复制'))
   if(!document.execCommand(command,false,value))toast('请在可排版的正文中选择文字')
 }
+const BRAND_COLORS=['#007E6C','#005A4D','#2C3533','#5A6B68','#1D5FA7','#B3261E','#B7791F','#6B3FA0']
+const bodySettings=()=>{
+  const s=doc?.settings||{}
+  return {bodySize:Number(s.bodySize)||15,bodyLineHeight:Number(s.bodyLineHeight)||1.85,bodyBold:!!s.bodyBold}
+}
+function paintTypography(){
+  const {bodySize,bodyLineHeight,bodyBold}=bodySettings()
+  paper.style.setProperty('--paper-body-size',bodySize+'px')
+  paper.style.setProperty('--paper-body-lh',String(bodyLineHeight))
+  paper.style.setProperty('--paper-body-weight',bodyBold?'700':'400')
+  const sizeSel=$('#bodySizeSel'),lhSel=$('#bodyLhSel'),boldBtn=$('#bodyBoldBtn')
+  const syncSel=(sel,val,unit)=>{
+    if(!sel||document.activeElement===sel)return
+    const key=String(val)
+    if(![...sel.options].some(o=>o.value===key)){const o=document.createElement('option');o.value=key;o.textContent=key+unit;sel.appendChild(o)}
+    sel.value=key
+  }
+  syncSel(sizeSel,bodySize,'px')
+  syncSel(lhSel,bodyLineHeight,'倍')
+  if(boldBtn){boldBtn.classList.toggle('active',bodyBold);boldBtn.setAttribute('aria-pressed',String(bodyBold))}
+}
+function setBodySetting(key,value){
+  mutate(d=>{d.settings={...(d.settings||{}),[key]:value}})
+  paintTypography()
+}
+const hex6=c=>{let s=String(c||'').trim();if(!s.startsWith('#'))s='#'+s;if(/^#[0-9a-f]{3}$/i.test(s))s='#'+s.slice(1).split('').map(x=>x+x).join('');return /^#[0-9a-f]{6}$/i.test(s)?s.toUpperCase():''}
+const hexToRgb=h=>{const n=parseInt(h.slice(1),16);return[(n>>16)&255,(n>>8)&255,n&255]}
+const rgbToHex=(r,g,b)=>'#'+[r,g,b].map(v=>Math.max(0,Math.min(255,Math.round(Number(v)||0))).toString(16).padStart(2,'0')).join('').toUpperCase()
+const rgbValid=(r,g,b)=>[r,g,b].every(v=>v!==''&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=255)
+let inkPop=null
+function recentColors(){
+  try{const a=JSON.parse(localStorage.getItem('qth_recent_colors')||'[]');return Array.isArray(a)?a.map(hex6).filter(Boolean).slice(0,8):[]}catch{return[]}
+}
+function rememberColor(hex){
+  const list=[hex,...recentColors().filter(c=>c!==hex)].slice(0,8)
+  try{localStorage.setItem('qth_recent_colors',JSON.stringify(list))}catch{}
+}
+const currentInk=()=>hex6($('#ink')?.value)||'#007E6C'
+const hasInkRange=()=>!!(range&&paper.contains(range.commonAncestorContainer))
+function saveInkRange(){
+  const s=getSelection()
+  if(s.rangeCount&&paper.contains(s.anchorNode)&&paper.contains(s.focusNode))range=s.getRangeAt(0).cloneRange()
+}
+function paintInk(hex){
+  const ink=$('#ink')
+  if(ink)ink.value=hex
+  const sw=$('#inkBtn .ink-swatch')
+  if(sw)sw.style.background=hex
+}
+function syncInkFields(hex){
+  if(!inkPop)return
+  const [r,g,b]=hexToRgb(hex)
+  const set=(sel,val)=>{const el=inkPop.querySelector(sel);if(el&&document.activeElement!==el)el.value=val}
+  set('.ink-native',hex.toLowerCase())
+  set('.ink-hex-in',hex)
+  set('.ink-r',String(r));set('.ink-g',String(g));set('.ink-b',String(b))
+  for(const el of inkPop.querySelectorAll('[data-ink]'))el.classList.toggle('active',el.dataset.ink===hex)
+}
+function previewInk(hex,{apply=true,silent=true}={}){
+  const v=hex6(hex);if(!v)return ''
+  paintInk(v);syncInkFields(v)
+  if(apply){
+    if(hasInkRange())format('foreColor',v)
+    else if(!silent)toast('请先在正文中选择文字')
+  }
+  return v
+}
+function commitInk(hex,{close=false,silent=false}={}){
+  const v=previewInk(hex,{apply:true,silent:true})
+  if(!v)return
+  if(!hasInkRange()&&!silent)toast('请先在正文中选择文字')
+  rememberColor(v)
+  if(close)hide()
+}
+async function pickScreenColor(){
+  try{
+    const res=await new window.EyeDropper().open()
+    if(res?.sRGBHex)commitInk(res.sRGBHex)
+  }catch{}
+}
+function inkChip(c,cur){
+  return `<button type="button" class="ink-chip${c===cur?' active':''}" data-ink="${c}" style="background:${c}" title="${c}" aria-label="${c}"></button>`
+}
+function inkPopup(){
+  if(!inkPop){
+    inkPop=document.createElement('div')
+    inkPop.className='ink-pop';inkPop.hidden=true
+    inkPop.setAttribute('role','dialog');inkPop.setAttribute('aria-label','文字颜色')
+    document.body.appendChild(inkPop)
+    inkPop.addEventListener('click',e=>{
+      const chip=e.target.closest('[data-ink]')
+      if(chip)return commitInk(chip.dataset.ink,{close:true})
+      if(e.target.closest('[data-ink-pick]'))return pickScreenColor()
+    })
+    const readRgb=()=>['ink-r','ink-g','ink-b'].map(c=>inkPop.querySelector('.'+c)?.value??'')
+    const previewOnly=hex=>previewInk(hex,{apply:false})
+    inkPop.addEventListener('input',e=>{
+      const t=e.target
+      if(t.classList.contains('ink-hex-in')){const v=hex6(t.value);if(v)previewOnly(v)}
+      else if(t.classList.contains('ink-native'))previewOnly(t.value)
+      else if(t.classList.contains('ink-r')||t.classList.contains('ink-g')||t.classList.contains('ink-b')){
+        const [r,g,b]=readRgb()
+        if(rgbValid(r,g,b))previewOnly(rgbToHex(r,g,b))
+      }
+    })
+    inkPop.addEventListener('change',e=>{
+      const t=e.target
+      if(t.classList.contains('ink-hex-in'))commitInk(t.value,{silent:false})
+      else if(t.classList.contains('ink-native'))commitInk(t.value,{silent:false})
+      else if(t.classList.contains('ink-r')||t.classList.contains('ink-g')||t.classList.contains('ink-b')){
+        const [r,g,b]=readRgb()
+        if(rgbValid(r,g,b))commitInk(rgbToHex(r,g,b),{silent:false})
+      }
+    })
+    inkPop.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();e.target.blur()}})
+  }
+  return inkPop
+}
+function openInkMenu(e){
+  const pop=inkPopup()
+  if(!pop.hidden){pop.hidden=true;return}
+  menu.hidden=true
+  saveInkRange()
+  const cur=currentInk(),recent=recentColors(),[r,g,b]=hexToRgb(cur)
+  pop.innerHTML=
+    `<div class="ink-sec"><h5>品牌主题色</h5><div class="ink-row">${BRAND_COLORS.map(c=>inkChip(c,cur)).join('')}</div></div>`+
+    `<div class="ink-sec"><h5>最近使用</h5><div class="ink-row">${recent.length?recent.map(c=>inkChip(c,cur)).join(''):'<small class="ink-empty">暂无最近使用</small>'}</div></div>`+
+    `<div class="ink-sec"><h5>自由选色</h5><div class="ink-row">`+
+      `<input type="color" class="ink-native" value="${cur.toLowerCase()}" title="自由选色" aria-label="自由选色">`+
+      ('EyeDropper' in window?`<button type="button" class="ink-pick" data-ink-pick title="屏幕取色" aria-label="屏幕取色">取色</button>`:'')+
+      `<label class="ink-f"><span>HEX</span><input type="text" class="ink-hex-in" maxlength="7" value="${cur}" spellcheck="false" autocomplete="off"></label>`+
+    `</div><div class="ink-row ink-rgb">`+
+      [['r',r],['g',g],['b',b]].map(([k,v])=>`<label class="ink-f"><span>${k.toUpperCase()}</span><input type="number" class="ink-${k}" min="0" max="255" step="1" value="${v}"></label>`).join('')+
+    `</div></div>`
+  pop.hidden=false
+  const anchor=e?.target?.closest?.('#inkBtn')||$('#inkBtn')
+  const rect=anchor?.getBoundingClientRect()
+  if(rect){
+    pop.style.left=Math.max(6,Math.min(rect.left,innerWidth-pop.offsetWidth-8))+'px'
+    pop.style.top=Math.max(6,Math.min(rect.bottom+6,innerHeight-pop.offsetHeight-8))+'px'
+  }
+}
 async function act(a,v,e){
   const b=selectedBlock()
   const editSelected=fn=>mutate(d=>fn(d.blocks.find(x=>x.id===b.id)))
+  if(a==='inkMenu')return openInkMenu(e)
+  if(a==='toggleBodyBold'){const next=!bodySettings().bodyBold;setBodySetting('bodyBold',next);return}
   if(a.startsWith('agent'))return agent.action(a,v,e)
   if(a==='undo'||a==='redo')return travel(a==='undo')
   if(['bold','italic','underline','superscript','subscript','removeFormat','copyText'].includes(a))return format(a)
@@ -272,7 +423,7 @@ async function act(a,v,e){
   }
   if(['flow','ai','outline','pages','materials'].includes(a)){
     const left=['outline','pages','materials'].includes(a)
-    if(left)side=a;else panel=a
+    if(left){side=a;syncLeftTabs()}else panel=a
     collapse();document.body.classList.remove('focus')
     if(innerWidth<=1060)document.body.classList.add(left?'left-open':'right-open')
     if(a==='materials')agent.syncMaterials()
@@ -397,7 +548,7 @@ function bind(){
   picker.onchange=()=>{ingestFiles([...picker.files],group);picker.value='';group=''}
   document.addEventListener('contextmenu',context)
   document.addEventListener('pointerdown',e=>{
-    if(!e.target.closest('#menu'))hide()
+    if(!e.target.closest('#menu,.ink-pop,#inkBtn'))hide()
     if(e.target.closest('#paper'))select(e.target)
     if(innerWidth<=1060&&e.target.closest('#center')&&document.body.matches('.left-open,.right-open')){
       e.preventDefault();collapse()
@@ -409,6 +560,7 @@ function bind(){
   document.addEventListener('click',e=>{
     const el=e.target.closest('[data-a]')
     if(!el||el.closest('dialog'))return
+    if(el.dataset.a==='inkMenu'){act('inkMenu','',e).catch(err=>toast(err.message));return}
     hide()
     act(el.dataset.a,el.dataset.v||'',e).catch(err=>toast(err.message))
   })
@@ -470,7 +622,13 @@ function bind(){
       resizer.addEventListener('pointercancel',onUp)
     })
   }
-  $('#tools').onchange=e=>{if(e.target.id==='ink')format('foreColor',e.target.value)}
+  $('#tools').addEventListener('change',e=>{
+    const t=e.target
+    if(t.id==='ink')return format('foreColor',t.value)
+    if(t.id==='bodySizeSel')return setBodySetting('bodySize',Number(t.value)||15)
+    if(t.id==='bodyLhSel')return setBodySetting('bodyLineHeight',Number(t.value)||1.85)
+  })
+  paintTypography()
   document.addEventListener('keydown',e=>{
     if(e.isComposing||$('dialog').open)return
     if(e.key==='Escape'){collapse();hide()}
