@@ -180,15 +180,19 @@ function oldDownloads(api){
   })
 }
 function settings(api,after){
+  const budgets=[128000,256000,512000,1000000],budgetLabels=['128K','256K','512K','1M']
   modal('Agent 模型与连接',`<label>算力来源<select id="provider"><option value="newapi" ${api.state.newapi?'':'disabled'}>New API · ${esc(api.state.newapi||'服务器未配置')}</option><option value="direct">自定义 OpenAI 兼容接口</option><option value="magpie" ${api.state.magpie?'':'disabled'}>Magpie · ${esc(api.state.magpie||'服务器未配置')}</option></select></label>
   <div id="server"><div class="ai-toolbar"><input id="modelSearch" type="search" placeholder="搜索模型名称或服务商" autocomplete="off" aria-label="搜索模型"><button type="button" data-a="refreshModels">刷新</button></div>
   <div id="modelList" class="ai-models" role="listbox" aria-label="可用模型"></div><p id="modelState" class="ai-state"></p></div>
   <div id="direct"><label>API 地址<input id="endpoint" placeholder="https://…/v1" value="${esc(config.url)}"></label>
   <label>模型名称<input id="model" value="${esc(config.model)}"></label><label>API Key<input autocomplete="off" type="password" id="key"></label>
   <p>浏览器直连，需接口允许跨域。密钥只在当前页面使用，刷新后清除。切换地址需重填密钥。</p></div>
-  <label>单次上下文目标上限<select id="agentBudget"><option value="64000">64,000 · 紧凑压缩</option><option value="128000">128,000 · 标准试卷成稿</option><option value="256000">256,000 · 长卷深度分析</option></select></label>
+  <label>单次上下文目标上限<span class="budget-row"><input type="range" id="agentBudget" min="0" max="3" step="1" list="agentBudgetTicks" aria-label="单次上下文目标上限"><output id="agentBudgetValue" class="budget-value" for="agentBudget">1M</output></span><span class="budget-ticks" aria-hidden="true"><span>128K</span><span>256K</span><span>512K</span><span>1M</span></span><datalist id="agentBudgetTicks"><option value="0" label="128K"></option><option value="1" label="256K"></option><option value="2" label="512K"></option><option value="3" label="1M"></option></datalist></label>
   <label><input id="vision" type="checkbox" ${config.vision?'checked':''}> 视觉模型 · 分析时一并发送试题图片</label>`+actions(main('set','保存设置')+btn('test','测试连接')+btn('probe','检测 Agent 工具调用'))+'<p id="testResult"></p><p id="testMeta" class="ai-state"></p><p id="probeResult" class="ai-state"></p>')
-  $('#agentBudget').value=String(config.budget)
+  $('#agentBudget').value=String(budgets.indexOf(config.budget)<0?(config.budget===64000?0:3):budgets.indexOf(config.budget))
+  const showBudget=()=>{$('#agentBudgetValue').textContent=budgetLabels[Number($('#agentBudget').value)]||budgetLabels[3]}
+  $('#agentBudget').oninput=showBudget
+  showBudget()
   $('#provider').value=config.provider
   $('#key').value=config.key
   let details=new Map(),revision=0
@@ -280,7 +284,7 @@ function settings(api,after){
     const selected=s.provider==='direct'?s.model:picked
     const meta=details.get(selected)||null
     Object.assign(config,{
-      budget:Number($('#agentBudget').value),
+      budget:budgets[Number($('#agentBudget').value)]??1000000,
       displayName:labelFor(selected),
       provider:s.provider,
       vision:s.vision,
@@ -373,9 +377,12 @@ function publish(api,out,hosted=''){
     <p>正文 ${out.images.length} 张图（含品牌与标题） · ${doc.pdfs.length} 份 PDF 原件</p>
     ${checkSummary(doc)}</div>
     <h3>微信公众号</h3>
-    <p>${local?'本地图已嵌入，粘贴后请核对图片。若被过滤，请从 ZIP 按编号补传。':hosted?'微信图片已上传，复制正文后请在后台预览。':'复制正文后请在微信后台预览。'}</p>`+
+    <p>${local?'本地图已嵌入，粘贴后请核对图片。若被过滤，请从 ZIP 按编号补传。':hosted?'微信图片已上传，复制正文后请在后台预览。':'复制正文后请在微信后台预览。'}</p>
+    ${out.hasLocalBase64Images?'<p class="ai-state is-warn" role="note">提示：直接复制的本地 Base64 Logo/图片在微信后台发布后可能被官方清洗，建议优先使用“上传图片并复制（微信 API）”或配置公网 HTTPS 域名。</p>':''}`+
     actions(main('copyRich','复制完整图文')+btn('preview','手机预览')+(state.wechat&&local?btn('host','上传图片到微信'):'')+'<a href="https://mp.weixin.qq.com/" rel="noreferrer" target="_blank">微信后台 ↗</a>')+
     `<label><input type="checkbox" id="fidelity" ${doc.settings.fontFidelity?'checked':''}> 章节标题转为品牌字体图片</label>`+
+    `<label><input type="checkbox" id="unicodeChem" ${doc.settings.unicodeChem?'checked':''}> 化学式上下标转为 Unicode（₀₁₂₃₄₅₆₇₈₉⁺⁻，防行高错乱与微信丢格式）</label>`+
+    `<label>公网品牌资源域名（可选，用于防微信发布后清洗 Base64 Logo）<input id="publicAssetBase" type="url" placeholder="https://cdn.example.com" value="${esc(doc.settings.publicAssetBase||'')}"></label>`+
     actions(btn('zip','下载 ZIP','download')+btn('html','单文件 HTML')+btn('json','备份图文 JSON'))+
     '<p>ZIP 含原件、图片、文章和顺序清单。图文备份可重新导入，PDF 原件另存。</p><hr>'+
     `<h3>官网试卷库 · ${live?'已上架 v'+live:'未上架'}</h3>
@@ -392,6 +399,14 @@ function publish(api,out,hosted=''){
   const name=(doc.meta.title||'图文').replace(/[\\/:*?"<>|]/g,'-')
   $('#fidelity').onchange=e=>{
     api.mutate(d=>{d.settings.fontFidelity=e.target.checked})
+    return openDialog('publish',api)
+  }
+  $('#unicodeChem').onchange=e=>{
+    api.mutate(d=>{d.settings.unicodeChem=e.target.checked})
+    return openDialog('publish',api)
+  }
+  $('#publicAssetBase').onchange=e=>{
+    api.mutate(d=>{d.settings.publicAssetBase=e.target.value.trim()})
     return openDialog('publish',api)
   }
   on('preview',()=>preview(api,out,hosted))

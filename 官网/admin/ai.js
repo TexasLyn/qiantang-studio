@@ -1,7 +1,7 @@
 import {request,role,srcOf} from './model.js'
 import {runPiAgent} from './pi-adapter.js'
 
-export const config={provider:'direct',url:'',model:'',selectedModel:'',key:'',vision:false,instruction:'',budget:128000,capabilities:null}
+export const config={provider:'direct',url:'',model:'',selectedModel:'',key:'',vision:false,instruction:'',budget:1000000,capabilities:null}
 // 刷新页面后只恢复同一标签页选择的服务端模型。请求时服务端仍校验可选项。
 const preference='qt-server-model'
 export function rememberChoice(){
@@ -17,7 +17,7 @@ export function restoreChoice(state){
     if(['magpie','newapi'].includes(provider)&&state[provider]&&typeof selectedModel==='string'){
       config.provider=provider
       config.selectedModel=selectedModel
-      if([64000,128000,256000].includes(budget))config.budget=budget
+      if([64000,128000,256000,512000,1000000].includes(budget))config.budget=budget
       if(typeof vision==='boolean')config.vision=vision
       if(capabilities&&typeof capabilities==='object')config.capabilities=capabilities
     }
