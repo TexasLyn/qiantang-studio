@@ -66,6 +66,31 @@ export function sanitizeAssistantReply(text, doc) {
   return out.replace(/[ \t]+([，。；：、！？])/g, '$1');
 }
 
+export function formatErrMsg(err, fallback = '任务执行异常', depth = 0) {
+  if (err === null || err === undefined) return fallback;
+  if (typeof err === 'string') return err.trim() || fallback;
+  if (err instanceof Error) return err.message || fallback;
+  if (typeof err === 'object') {
+    if (depth < 3) {
+      for (const key of ['error', 'message', 'reason', 'msg']) {
+        const v = err[key];
+        if (typeof v === 'string' && v.trim()) return v.trim();
+        if (v && typeof v === 'object' && !Array.isArray(v)) {
+          const nested = formatErrMsg(v, '', depth + 1);
+          if (nested) return nested;
+        }
+      }
+    }
+    try {
+      const s = JSON.stringify(err);
+      if (s && s !== '{}' && s !== '[]') return s.slice(0, 400);
+    } catch {}
+    return fallback;
+  }
+  const s = String(err);
+  return s === '[object Object]' ? fallback : s;
+}
+
 function formatArgsPreview(name, args) {
   if (!args || typeof args !== 'object') return '';
   try {
@@ -92,8 +117,8 @@ function formatArgsPreview(name, args) {
 }
 
 function summarizeResult(name, result) {
-  if (result?.denied) return result.error || '用户已拒绝';
-  if (result?.error) return String(result.error);
+  if (result?.denied) return formatErrMsg(result.error, '用户已拒绝');
+  if (result?.error) return formatErrMsg(result.error, '执行出错');
   const listOf = r => Array.isArray(r) ? r : Array.isArray(r?.items) ? r.items : [];
   if (name === 'validate_document') return listOf(result).length + ' 项待核对';
   if (name === 'read_exam_pages') return (result?.pages?.length || 0) + ' 页';
@@ -423,7 +448,7 @@ export function createAgent(api) {
         addMaterialRef(res.material);
         await syncMaterials();
       } catch (e) {
-        api.toast(`${f.name} 上传失败：${e.message || e}`);
+        api.toast(`${f.name} 上传失败：${formatErrMsg(e, '上传失败')}`);
       } finally {
         uploads = uploads.filter(u => u.id !== upId);
         paint();
@@ -490,6 +515,7 @@ export function createAgent(api) {
       status: 'running',
       permissionMode: currentThread.permissionMode,
       steps: [],
+      timeline: [],
       text: '',
       error: '',
       usage: null,
@@ -566,13 +592,13 @@ export function createAgent(api) {
     currentThread.items.push(userItem, turn);
     paint();
 
-    // 生命周期冲突策略：换稿/换模型/取消/设置弹窗 → 硬冲突，始终中止；
+    // 生命周期冲突策略：换稿/换模型/取消 → 硬冲突，始终中止；弹窗打开不影响任务执行；
     // 仅人工编辑导致版本变化 → 只放行安全读取（结果标注为旧快照）与 ask_user 交回答案，写入/提交/输出仍锁死
     const isSafeRead = name => READ_ONLY_TOOLS.has(name) || name === 'ask_user';
     const versionDrifted = () => version !== api.version;
     const assertNoHardConflict = () => {
       signal.throwIfAborted();
-      if (draftId !== api.id || prov !== providerSnap() || $('dialog').open) {
+      if (draftId !== api.id || prov !== providerSnap()) {
         throw Error('草稿、编辑状态或模型已变更，本轮未应用。请重新发送。');
       }
     };
@@ -594,6 +620,12 @@ export function createAgent(api) {
     let staleNotified = false;
 
     const findStep = callId => turn.steps.find(s => s.callId === callId);
+    const appendTimelineText = text => {
+      if (typeof text !== 'string' || !text) return;
+      const last = turn.timeline[turn.timeline.length - 1];
+      if (last && last.type === 'text') last.text += text;
+      else turn.timeline.push({ type: 'text', text });
+    };
 
     const onEvent = event => {
       if (signal.aborted || currentThread !== thread) return;
@@ -604,8 +636,9 @@ export function createAgent(api) {
       if (type === 'call') {
         status = '正在调用 ' + (name || '工具');
         if (name === 'load_skill' && args?.id) loadedSkills.add(String(args.id));
+        const stepCallId = callId || uid('c');
         turn.steps.push({
-          callId: callId || uid('c'),
+          callId: stepCallId,
           name,
           kind: name === 'load_skill' ? 'skill' : 'tool',
           argsPreview: formatArgsPreview(name, args),
@@ -613,6 +646,7 @@ export function createAgent(api) {
           summary: '',
           durationMs: 0
         });
+        turn.timeline.push({ type: 'tool', callId: stepCallId });
       }
       if (type === 'result') {
         const step = findStep(callId) || [...turn.steps].reverse().find(s => s.name === name && s.status === 'running');
@@ -622,7 +656,10 @@ export function createAgent(api) {
           step.durationMs = durationMs || 0;
         }
       }
-      if (type === 'delta') turn.text += text;
+      if (type === 'delta') {
+        turn.text += text;
+        appendTimelineText(text);
+      }
       if (type === 'usage') turn.usage = usage;
       refresh();
     };
@@ -653,6 +690,7 @@ export function createAgent(api) {
           summary: '',
           durationMs: 0
         });
+        turn.timeline.push({ type: 'tool', callId: scId });
         refresh();
         const t0 = Date.now();
         explicitSkillText = await loadSkill(chosenSkillId, signal);
@@ -671,6 +709,7 @@ export function createAgent(api) {
         const apprId = uid('appr');
         const record = { id: apprId, items, status: 'pending', reason: '' };
         turn.approvals.push(record);
+        turn.timeline.push({ type: 'approval', id: apprId });
         turn.status = 'waiting';
         status = '等待确认高风险操作';
         recording.event('approval',{items,status:'waiting'});
@@ -731,6 +770,7 @@ export function createAgent(api) {
           const ixId = uid('ix');
           const record = { id: ixId, spec, status: 'pending', display: [], error: '' };
           turn.interactions.push(record);
+          turn.timeline.push({ type: 'interaction', id: ixId });
           turn.status = 'waiting';
           status = '等待用户回复';
           recording.event('interaction',{spec});
@@ -927,7 +967,7 @@ export function createAgent(api) {
       let remoteDrift = false;
       if (rev) {
         const remote = await request('/api/draft/' + draftId, 'GET', undefined, signal);
-        remoteDrift = remote.rev !== rev;
+        remoteDrift = remote.rev !== rev && hashDoc(remote.doc) !== hashDoc(base);
       }
       assertNoHardConflict();
       const stale = versionDrifted() || remoteDrift;
@@ -986,7 +1026,10 @@ export function createAgent(api) {
       }
 
       const replyDoc = stale ? base : task.doc;
-      if (result.text && !turn.text) turn.text = result.text;
+      if (result.text && !turn.text) {
+        turn.text = result.text;
+        appendTimelineText(result.text);
+      }
       turn.text = sanitizeAssistantReply(turn.text, replyDoc);
       if (stale) turn.text += '\n\n文档版本已变化，本轮依据旧快照，未写入。';
       currentThread.history = [
@@ -1024,7 +1067,7 @@ export function createAgent(api) {
       turn.finishedAt = Date.now();
       turn.error = signal.aborted
         ? '任务已取消，未提交修改。'
-        : (e?.message || '任务执行异常');
+        : formatErrMsg(e, '任务执行异常');
       turn.debug = buildDebugSnapshot(null, turn.error, {
         modelContextWindow: sessionConfig.capabilities?.context || sessionConfig.budget || 128000,
         compactionEvents: contextState.compactionEvents
@@ -1506,7 +1549,7 @@ export function createAgent(api) {
         }
         if (e.key === 'Enter' && !e.isComposing && !e.shiftKey) {
           e.preventDefault();
-          action('agentSend').catch(err => api.toast(err.message));
+          action('agentSend').catch(err => api.toast(formatErrMsg(err, '发送失败')));
         }
       }
     });

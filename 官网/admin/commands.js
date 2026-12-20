@@ -120,6 +120,13 @@ function makeBlock(type,props,usedIds){
   return block;
 }
 
+function describeValidIds(blocks,limit=12){
+  const list=(Array.isArray(blocks)?blocks:[]).filter(b=>b&&typeof b==='object'&&typeof b.id==='string'&&b.id);
+  if(!list.length)return '无';
+  const shown=list.slice(0,limit).map(b=>`${b.id}(${b.type||'模块'})`);
+  return shown.join(', ')+(list.length>limit?' …':'');
+}
+
 function findBlockIndex(blocks,id,label){
   if(typeof id!=='string'||!id)throw new Error('ID 无效');
   let found=-1;
@@ -129,7 +136,7 @@ function findBlockIndex(blocks,id,label){
       found=i;
     }
   }
-  if(found<0)throw new Error('未找到模块: '+id);
+  if(found<0)throw new Error(`未找到模块: ${id}（当前有效 ID：${describeValidIds(blocks)}）`);
   return found;
 }
 
@@ -197,7 +204,7 @@ function deleteBlock(working,args){
   const b=blocks[i];
   const position=blockPosition(b);
   if(position==='first'||position==='last')throw new Error('首尾模板模块不可删除');
-  if(typeof b.role==='string'&&TEMPLATE_ROLES.has(b.role))throw new Error('模板 role 模块不可删除');
+  if(typeof b.role==='string'&&TEMPLATE_ROLES.has(b.role))throw new Error('模板 role 模块不可删除（可用 update_block 设 hidden:true 隐藏，或用 convert_to_article 将空试卷转为自由图文）');
   blocks.splice(i,1);
   return {id:b.id};
 }

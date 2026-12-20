@@ -430,3 +430,45 @@ test('edit_text_range：find 未命中返回纯文本前 80 字预览与自描�
   assert.equal(m[1].endsWith('…'),true);
   assert.deepEqual(doc,snap);
 });
+
+test('回归：findBlockIndex 报未找到模块时附带当前有效 ID 摘要（最多 12 个）',()=>{
+  const h=mk('header');h.id='b1';
+  const p1=mkP('甲');p1.id='b2';
+  const p2=mkP('乙');p2.id='b3';
+  const f=mk('footer');f.id='b4';
+  const doc=mkDoc([h,p1,p2,f]);
+  let err;
+  try{run(doc,'update_block',{id:'old-id',props:{hidden:true}});}catch(e){err=e;}
+  assert.ok(err instanceof Error);
+  assert.match(err.message,/未找到模块: old-id/);
+  assert.ok(err.message.includes('当前有效 ID：'));
+  assert.ok(err.message.includes('b1(header)'));
+  assert.ok(err.message.includes('b2(p)'));
+  assert.ok(err.message.includes('b4(footer)'));
+
+  const many=[];
+  const mh=mk('header');mh.id='b1';many.push(mh);
+  for(let i=2;i<=16;i++){const b=mkP('段'+i);b.id='b'+i;many.push(b);}
+  const mt=mk('footer');mt.id='b17';many.push(mt);
+  const docMany=mkDoc(many);
+  let msg='';
+  try{run(docMany,'delete_block',{id:'nope'});}catch(e){msg=e.message;}
+  assert.match(msg,/未找到模块: nope/);
+  assert.ok(msg.includes('b1(header)'));
+  assert.ok(msg.includes('b12(p)'));
+  assert.equal(msg.includes('b13('),false);
+  assert.equal(msg.includes('b17('),false);
+});
+
+test('回归：deleteBlock 模板 role 提示 hidden:true 与 convert_to_article 替代方案',()=>{
+  const h=mk('header'),roled=mkP('模板段'),f=mk('footer');
+  roled.id='r1';roled.role='choice';
+  const doc=mkDoc([h,roled,f]);
+  let err;
+  try{run(doc,'delete_block',{id:'r1'});}catch(e){err=e;}
+  assert.ok(err instanceof Error);
+  assert.match(err.message,/模板 role 模块不可删除/);
+  assert.ok(err.message.includes('update_block'));
+  assert.ok(err.message.includes('hidden:true'));
+  assert.ok(err.message.includes('convert_to_article'));
+});

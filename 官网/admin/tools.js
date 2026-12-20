@@ -257,6 +257,22 @@ function checkArgs(name,args){
   }
 }
 
+const fmtErr=(err,fallback='工具执行失败')=>{
+  if(err===null||err===undefined)return fallback
+  if(typeof err==='string')return err.trim()||fallback
+  if(err instanceof Error)return err.message||fallback
+  if(typeof err==='object'){
+    for(const k of ['error','message','reason','msg']){
+      const v=err[k]
+      if(typeof v==='string'&&v.trim())return v.trim()
+    }
+    try{const s=JSON.stringify(err);if(s&&s!=='{}'&&s!=='[]')return s.slice(0,400)}catch{}
+    return fallback
+  }
+  const s=String(err)
+  return s==='[object Object]'?fallback:s
+}
+
 function checkBrand(d){
   const issues=inspectDraft(d)
   if(d.blocks[0]?.type!=='header'||d.blocks.at(-1)?.type!=='footer')issues.push({code:'brand',message:'请核对品牌页眉和页脚位置'})
@@ -583,9 +599,10 @@ export function createSession({
           const auth=await gateway.authorize([{name:'import_material_to_draft',args:{materialId:mat.id,name:mat.name}}],doc)
           guard()
           if(!auth.approved){
-            deniedReasons.push(auth.reason)
-            if(auth.abort)throw new DOMException(auth.reason,'AbortError')
-            return {ok:false,denied:true,error:auth.reason}
+            const denyReason=fmtErr(auth.reason,'操作未获授权')
+            deniedReasons.push(denyReason)
+            if(auth.abort)throw new DOMException(denyReason,'AbortError')
+            return {ok:false,denied:true,error:denyReason}
           }
         }
         const fileObj=await fetchMaterialAsFile(mat,signal)
@@ -611,7 +628,7 @@ export function createSession({
         return {ok:true,outline:outline(doc)}
       }
       case 'import_pdf':{
-        if(!file||assetId!=='attachment'||imported)throw Error('没有可用的 PDF 附件')
+        if(!file||assetId!=='attachment'||imported)throw Error('没有可用的 PDF 附件（若资料已上传到资料库，请改用 list_materials / read_material / import_material_to_draft）')
         if(!doc.exam)throw Error('请先新建试卷分享稿，再附加原件')
         const next=await ingest(doc,[file],args.group||'',progress,signal)
         guard();stage(next);imported=true
@@ -634,9 +651,10 @@ export function createSession({
           const auth=await gateway.authorize(edits,doc)
           guard()
           if(!auth.approved){
-            deniedReasons.push(auth.reason)
-            if(auth.abort)throw new DOMException(auth.reason,'AbortError')
-            return {ok:false,denied:true,error:auth.reason}
+            const denyReason=fmtErr(auth.reason,'操作未获授权')
+            deniedReasons.push(denyReason)
+            if(auth.abort)throw new DOMException(denyReason,'AbortError')
+            return {ok:false,denied:true,error:denyReason}
           }
         }
         const result=transact(doc,name,args,{version,expectedVersion:version,source:'agent',canWrite:true})
