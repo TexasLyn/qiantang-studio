@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>状态总览 · 钱塘化韵设计原型</title>
+<link rel="icon" href="/_site/assets/brand/logo-mark@2x.png">
+<link rel="preload" href="/_site/assets/fonts/song-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/_site/assets/fonts/fonts.css">
+<link rel="stylesheet" href="/_site/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+<main id="main" class="wrap">
+  <div class="page-head">
+    <div class="crumb"><a href="overview.html">原型总览</a><span>/</span><span>状态总览</span></div>
+    <h1>状态总览</h1>
+    <p class="lead">加载、空、无结果、下载不可用、支付待确认、已购买、支付失败、更正、下架，以及按钮、标签、表单的基础状态。</p>
+  </div>
+
+  <div class="gallery" style="padding:var(--s6) 0">
+    <figure><figcaption>按钮状态</figcaption><div class="body">
+      <div class="inline"><button class="btn btn--primary" type="button">下载 PDF</button><button class="btn btn--ghost" type="button">去群文件获取</button><button class="btn btn--danger" type="button">撤回下载</button></div>
+      <div class="inline"><button class="btn btn--primary" type="button" disabled>暂不可用</button><button class="btn btn--ghost" type="button" disabled>已禁用</button><button class="btn btn--primary is-copied" type="button"><span class="ic" data-ic="check"></span>已复制</button><button class="btn btn--primary" type="button" data-dl><span class="ic" data-ic="download"></span>点一下看下载反馈</button></div>
+      <div class="inline"><button class="btn btn--primary btn--lg" type="button">大号主按钮</button><button class="btn btn--primary btn--sm" type="button">小号</button><button class="btn btn--quiet" type="button">文字按钮</button><button class="icon-btn" type="button" aria-label="搜索"><span class="ic" data-ic="search"></span></button></div>
+    </div></figure>
+
+    <figure><figcaption>标签</figcaption><div class="body">
+      <div class="tags"><span class="tag tag--ok">含答案</span><span class="tag tag--warn">答案待补</span><span class="tag tag--teal">排版稿</span><span class="tag">原件</span><span class="tag tag--info">示例数据</span><span class="tag tag--ok">真实样本</span><span class="tag tag--err">已下架</span><span class="tag tag--seal">原创</span></div>
+      <div class="inline"><i class="pt">示例</i><i class="pt pt-real">真实样本</i><i class="pt">日期待核</i><i class="pt">发布待核</i></div>
+      <p class="pt-note">绿 = 可放心；琥珀 = 有缺口但可用；蓝 = 中性说明；红 = 不可用或下架。</p>
+    </div></figure>
+
+    <figure><figcaption>提示条（信息 / 警告 / 错误 / 成功）</figcaption><div class="body">
+      <div class="callout callout--info"><span class="ic" data-ic="info"></span><div><strong>更正说明（v2）</strong>：已修正第 12 题的图例标注。请重新下载。</div></div>
+      <div class="callout callout--warn"><span class="ic" data-ic="alert"></span><div><strong>下载暂不可用</strong>：文件正在重新上传，可先到 QQ 群获取。</div></div>
+      <div class="callout callout--err"><span class="ic" data-ic="xCircle"></span><div><strong>此资料已暂停提供</strong>：因授权原因暂时下架。</div></div>
+      <div class="callout callout--ok"><span class="ic" data-ic="checkCircle"></span><div><strong>你已购买这份资料</strong>：可直接下载，后续更新免费获取。</div></div>
+    </div></figure>
+
+    <figure><figcaption>加载中</figcaption><div class="body">
+      <div class="skel-row"><span class="skel"></span><span><span class="skel" style="width:70%"></span><span class="skel" style="width:36%"></span></span><span class="skel"></span><span class="skel"></span></div>
+      <div class="skel-row"><span class="skel"></span><span><span class="skel" style="width:60%"></span><span class="skel" style="width:30%"></span></span><span class="skel"></span><span class="skel"></span></div>
+      <p class="pt-note">只在筛选或搜索切换时短暂出现；不遮挡已有内容以外的区域。</p>
+    </div></figure>
+
+    <figure><figcaption>无搜索结果</figcaption><div class="body">
+      <div class="state" style="margin:0"><span class="ic" data-ic="search"></span><h3>没有找到与「高考真题」相关的试卷</h3><p>可以换个关键词（如「选考」「模拟」），或只保留一个筛选条件再试。</p><div class="inline"><button class="btn btn--ghost" type="button">清除筛选</button><button class="btn btn--ghost" type="button" data-copy="994819682"><span class="ic" data-ic="chat"></span>复制教师群号</button></div></div>
+    </div></figure>
+
+    <figure><figcaption>空状态（这一届还没有收录）</figcaption><div class="body">
+      <div class="state" style="margin:0"><span class="ic" data-ic="papers"></span><h3>这一届还没有收录试卷</h3><p>新试卷会在公众号推文发布后同步上架，也可以先到 QQ 群文件里找找。</p><div class="inline"><a class="btn btn--ghost" href="papers.html">查看其他届</a></div></div>
+    </div></figure>
+
+    <figure><figcaption>购买：支付待确认</figcaption><div class="body">
+      <div class="callout callout--warn"><span class="ic" data-ic="clock"></span><div><strong>支付结果确认中</strong><br>通常 1 分钟内完成，最长不超过 10 分钟。请勿重复付款。<br><a class="btn btn--ghost btn--sm" href="order-result.html?state=success">我已支付，刷新查询</a></div></div>
+    </div></figure>
+
+    <figure><figcaption>购买：支付失败 / 已购买</figcaption><div class="body">
+      <div class="callout callout--err"><span class="ic" data-ic="xCircle"></span><div><strong>支付未完成</strong><br>订单已关闭，没有扣款，可以重新发起支付。<br><a class="btn btn--ghost btn--sm" href="checkout.html">重新支付</a></div></div>
+      <div class="callout callout--ok"><span class="ic" data-ic="checkCircle"></span><div><strong>支付成功</strong><br>请保存你的领取链接，换设备后凭链接或订单号再次下载。</div></div>
+    </div></figure>
+
+    <figure><figcaption>版本卡片：未选 / 已选 / 已购</figcaption><div class="body">
+      <div class="versions">
+        <label class="version"><input type="radio" name="v"><span class="version-top"><b>无水印 PDF</b><span class="price">¥9.9</span></span><p>清晰无水印，适合投影与分发。</p></label>
+        <label class="version"><input type="radio" name="v" checked><span class="version-top"><b>Word 可编辑版</b><span class="price">¥14.9</span></span><p>可自行增删与改编。</p></label>
+        <div class="version is-current"><span class="version-top"><b>完整版 PDF + Word</b><span class="price">已购买</span></span><p>后续修订免费获取。</p><span class="have"><span class="ic" data-ic="checkCircle"></span>已购买 · 可下载最新版</span></div>
+      </div>
+    </div></figure>
+
+    <figure><figcaption>表单：默认 / 聚焦 / 错误</figcaption><div class="body">
+      <div class="field"><label for="s-mail">邮箱</label><input id="s-mail" type="email" placeholder="name@example.com"><span class="hint">只用于发送领取链接。</span></div>
+      <div class="field"><label for="s-err">订单号</label><input id="s-err" type="text" value="20261" style="border-color:var(--err-line);box-shadow:0 0 0 3px var(--err-bg)" aria-invalid="true" aria-describedby="s-err-msg"><span class="hint" id="s-err-msg" style="color:var(--err-fg)">订单号不完整，通常是 12 位以上。</span></div>
+    </div></figure>
+
+    <figure><figcaption>手机端固定操作条（示意）</figcaption><div class="body">
+      <div class="stickybar" style="display:grid;position:static;border:1px solid var(--line);border-radius:var(--radius)"><button class="icon-btn" type="button" aria-label="群文件"><span class="ic" data-ic="chat"></span></button><button class="btn btn--primary btn--block" type="button" data-dl><span class="ic" data-ic="download"></span>下载 PDF · 1.2 MB</button></div>
+      <div class="stickybar" style="display:grid;position:static;border:1px solid var(--line);border-radius:var(--radius)"><button class="icon-btn" type="button" aria-label="群文件"><span class="ic" data-ic="chat"></span></button><button class="btn btn--primary btn--block" type="button" disabled><span class="ic" data-ic="download"></span>暂不可用</button></div>
+    </div></figure>
+  </div>
+</main>
+<script src="/_site/app.js"></script>
+</body>
+</html>

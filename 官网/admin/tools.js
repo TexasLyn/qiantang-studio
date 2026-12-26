@@ -12,11 +12,12 @@ import {srcOf} from './model.js'
 import {inspectDraft} from './preflight.js'
 import {ingest} from './import.js'
 import {build} from './delivery.js'
+import {createDeliveryManifest} from './delivery-artifact.js'
 
 const str={type:'string'}, index={type:'integer',minimum:0}, bool={type:'boolean'}
 const posInt={type:'integer',minimum:1}
 const object=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false})
-const editNames=['insert_block','update_block','move_block','delete_block','duplicate_block','convert_block','convert_to_article','update_download_card','insert_image','move_page','update_meta','edit_text_range','set_rich_runs']
+const editNames=['insert_block','update_block','move_block','delete_block','duplicate_block','convert_block','convert_to_article','update_download_card','set_download_links','insert_image','move_page','update_meta','edit_text_range','set_rich_runs']
 const props={type:'object',description:'p/h1/h2 正文直接用 text，无需查 schema。其他字段按组件规范。富文本字段支持安全行内标记（**加粗**、*斜体*、[u]下划线[/u]、[color=#hex]颜色[/color]、_{下标}、^{上标}、\\ce{}化学式、$...$公式），严禁原始 HTML。'}
 const edit=object({name:{type:'string',enum:editNames},args:{type:'object'}},['name','args'])
 const richStyleObj={
@@ -61,6 +62,10 @@ const interactionField={
   }
 }
 
+const downloadFile=object({name:str,size:index,fileId:str},['fileId'])
+const downloadLink=object({id:str,name:str,url:str,code:str,term:{type:'integer',minimum:0,maximum:3650},
+  files:{type:'array',items:downloadFile,minItems:1,maxItems:20},createdAt:index},['name','url','files'])
+
 const specs={
   get_document:['读取指定 id 或 ids（最多 12 个）组件的正文与样式，默认返回无损富文本标记，format="runs" 返回结构化片段；省略时返回元数据与分页组件。',{id:str,ids:{type:'array',items:str,maxItems:12},offset:index,format:{type:'string',enum:['markup','runs','plain']}}],
   get_outline:['当前组件顺序、类型、ID、角色和页数（大纲已随上下文提供，通常无需调用，仅在需要刷新时使用）'],
@@ -69,7 +74,7 @@ const specs={
   get_component_schema:['查询参数约束、场景、默认值、示例',{type:str},['type']],
   insert_block:['在零基 index 插入组件，缺省插到页脚前；普通文本示例：{"type":"p","props":{"text":"正文"}}，图片用 insert_image。',{type:str,props,index},['type']],
   update_block:['按 id 更新指定 props；局部修改含样式段落优先用 edit_text_range。',{id:str,props},['id','props']],
-  edit_text_range:['局部替换或调整富文本字段的匹配片段（find）或纯文本范围（start/end），保留其余格式。省略 field 时按组件类型推断默认字段（p/h1/h2/h3/quote→text，callout/preface→body，list→items，list 需同时传 itemIndex）。',{id:str,field:str,itemIndex:index,find:str,occurrence:{oneOf:[{type:'integer',minimum:1},{type:'string',enum:['all']}]},start:index,end:index,replace:str,style:richStyleObj,preserveStyle:bool},['id']],
+  edit_text_range:['局部替换或调整富文本字段的匹配片段（find）或纯文本范围（start/end），保留其余格式。省略 field 时按组件类型推断默认字段（p/h1/h2/h3→text，quote→body，callout/preface→body，list→items，list 需同时传 itemIndex）。',{id:str,field:str,itemIndex:index,find:str,occurrence:{oneOf:[{type:'integer',minimum:1},{type:'string',enum:['all']}]},start:index,end:index,replace:str,style:richStyleObj,preserveStyle:bool},['id']],
   set_rich_runs:['直接写入结构化富文本片段数组 runs（用于精确控制加粗、颜色、上下标与换行）。',{id:str,field:str,itemIndex:index,runs:{type:'array',items:richRunItem,maxItems:2000}},['id','field','runs']],
   update_meta:['只改标题、作者或摘要',{title:str,author:str,digest:str}],
   delete_block:['删除普通组件，协作模式下需确认。模板组件可设置 hidden。',{id:str},['id']],
@@ -78,6 +83,7 @@ const specs={
   convert_block:['在兼容文本组件间无损转换类型（p/h1/h2/callout/quote/preface/caption），保留内容、样式与位置。转换模板角色组件在协作模式下需确认。',{id:str,targetType:{type:'string',enum:['p','h1','h2','callout','quote','preface','caption']}},['id','targetType']],
   convert_to_article:['将空试卷模板整轮原子转为自由图文（无参数）：仅当无 PDF、无下载链接/提取码、无图页或下载资料时可用；保留所有非空正文和品牌首尾，清理默认“试题简析”与空模板位；整轮仅一条图文类型变更，协作模式下需确认。'],
   update_download_card:['更新文章资料下载卡的 HTTPS 链接与提取码（或传 clear=true 清空，清空现有链接在协作模式下需确认）。',{link:str,code:str,clear:bool}],
+  set_download_links:['原子替换全部下载项并同步主链接；仅使用已核验的蓝奏任务 links，传空数组可彻底清空。',{links:{type:'array',items:downloadLink,maxItems:20}},['links']],
   discover_tools:['按分组或关键词动态发现并挂载未激活的扩展工具（如 materials 资料库工具、exam_media 试卷图页工具）。',{group:{type:'string',enum:['all','core','materials','exam_media','advanced_editor']},query:str}],
   batch_edit:['原子批量编辑，最多 80 项；edits 为 {name,args} 编辑命令数组，任一项失败则全部不落盘。',{edits:{type:'array',items:edit,maxItems:80,minItems:1}},['edits']],
   list_assets:['列出本稿画布内图片与旧版单份 PDF 附件的 assetId、分组与源页。',{offset:index}],
@@ -118,7 +124,7 @@ export const TOOL_GROUPS=Object.freeze({
   },
   advanced_editor:{
     label:'组件复制/转换、下载卡与交付',
-    tools:['undo','set_rich_runs','list_components','get_component_schema','duplicate_block','convert_block','update_download_card','render_preview','export_wechat_html']
+    tools:['undo','set_rich_runs','list_components','get_component_schema','duplicate_block','convert_block','update_download_card','set_download_links','render_preview','export_wechat_html']
   },
   materials:{
     label:'统一资料库检索、分页读取与视觉查看',
@@ -636,9 +642,10 @@ export function createSession({
       }
       case 'render_preview':case 'export_wechat_html':{
         const out=await build(doc,progress,signal)
+        const manifest=name==='export_wechat_html'?await createDeliveryManifest(doc,out):null
         guard()
         output=name==='render_preview'?{preview:out,kind:name}:{html:out.html,kind:name}
-        return {ready:true,images:out.images.length,issues:checkBrand(doc)}
+        return {ready:true,images:out.images.length,issues:checkBrand(doc),...(manifest?{manifest}:{})}
       }
       default:{
         const edits=name==='batch_edit'?args.edits:[{name,args}]

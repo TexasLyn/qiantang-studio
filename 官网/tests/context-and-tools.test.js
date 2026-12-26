@@ -22,7 +22,7 @@ globalThis.uid = uid;
 globalThis.newBlock = sandbox.__model.block;
 globalThis.esc = esc;
 
-const { transact, diffDocuments, revertSelectedChanges } = await import('../admin/commands.js');
+const { transact, diffDocuments, revertSelectedChanges, mergeSelectedChanges } = await import('../admin/commands.js');
 const { evaluatePermission } = await import('../admin/permissions.js');
 const { renderMarkdown } = await import('../admin/markdown-view.js');
 const {
@@ -228,6 +228,22 @@ test('P3.3 原子编辑命令：duplicate_block / convert_block / update_downloa
     evaluatePermission('collaborative', [{ name: 'update_download_card', args: { clear: true } }], withLink.doc).risk.level,
     'high',
   );
+  const multi=structuredClone(withLink.doc)
+  multi.links=[{name:'试题',url:multi.link,code:multi.code,files:[{fileId:'f1'}]},{name:'答案',url:'https://example.org/s/b',code:'',files:[{fileId:'f2'}]}]
+  const cleared=transact(multi,'update_download_card',{clear:true},opts)
+  assert.deepEqual(cleared.doc.links,[],'清空主链接时必须同步清空全部下载项')
+  assert.equal(cleared.doc.blocks.find(b=>b.role==='download')?.hidden,true)
+  const recoded=transact(multi,'update_download_card',{code:'new1'},opts)
+  assert.equal(recoded.doc.links[0].code,'new1')
+  assert.equal(recoded.doc.links[1].code,'')
+  const linkDiffs=diffDocuments(multi,recoded.doc)
+  assert(linkDiffs.some(d=>d.id==='doc:links'),'下载列表变化必须进入审阅 Diff')
+  const mergedLinks=mergeSelectedChanges(multi,recoded.doc,['doc:links'])
+  assert.equal(mergedLinks.code,'new1')
+  assert.equal(mergedLinks.links[0].code,'new1')
+  const revertedLinks=revertSelectedChanges(recoded.doc,multi,['doc:links'])
+  assert.equal(revertedLinks.code,'qt88')
+  assert.deepEqual(revertedLinks.links,multi.links)
 });
 
 test('P3.3 化学式渲染优化：兼容 $\\mathrm{FeSO_4}$ 与 $\\text{H_2O}$ 写法', () => {

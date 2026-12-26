@@ -5,7 +5,7 @@
    - autonomous（自主模式）：授权范围内连续执行，保留完整审计轨迹、前后对比与局部/整轮撤销。 */
 
 import { roles as ROLES } from './registry.js';
-import { richToPlain } from './richtext.js';
+import { richToPlain, patchRichHtml, runsToPlain } from './richtext.js';
 
 export const PERMISSION_MODES = Object.freeze({
   review: {
@@ -35,6 +35,7 @@ export function normalizePermissionMode(mode) {
 }
 
 const RICH_TEXT_FIELDS = ['text', 'body', 'title', 'intro', 'note', 'tip', 'cta', 'copyright'];
+const DEFAULT_RICH_FIELDS = { p: 'text', h1: 'text', h2: 'text', h3: 'text', quote: 'body', callout: 'body', preface: 'body', list: 'items' };
 
 function blockLabel(doc, id) {
   const b = (doc?.blocks || []).find(x => x && x.id === id);
@@ -54,6 +55,19 @@ function measureShrink(oldHtml, newRaw) {
   if (nextPlain.length === 0) return { oldLen: oldPlain.length, nextLen: 0, ratio: 1, cleared: true };
   if (ratio >= 0.6) return { oldLen: oldPlain.length, nextLen: nextPlain.length, ratio, cleared: false };
   return null;
+}
+
+function richEditValue(doc, args, allowDefault) {
+  const block = (doc?.blocks || []).find(x => x && x.id === args.id);
+  if (!block) return null;
+  const field = args.field ?? (allowDefault ? DEFAULT_RICH_FIELDS[block.type] : undefined);
+  if (block.type === 'list' && field === 'items') {
+    const i = args.itemIndex;
+    if (!Number.isSafeInteger(i) || !Array.isArray(block.items) || i < 0 || i >= block.items.length) return null;
+    return block.items[i];
+  }
+  if (!RICH_TEXT_FIELDS.includes(field) || !Object.hasOwn(block, field)) return null;
+  return block[field];
 }
 
 /* 确定性风险评估：分析单条或批量编辑操作 */
@@ -107,6 +121,30 @@ export function classifyEditRisk(edits, doc) {
           }
         }
       }
+    } else if (name === 'edit_text_range' || name === 'set_rich_runs') {
+      const oldValue = richEditValue(doc, args, name === 'edit_text_range');
+      if (oldValue !== null) {
+        let nextPlain;
+        try {
+          nextPlain = name === 'edit_text_range'
+            ? richToPlain(patchRichHtml(oldValue, args).html)
+            : runsToPlain(args.runs);
+        } catch {}
+        if (nextPlain !== undefined) {
+          const shrink = measureShrink(oldValue, nextPlain);
+          if (shrink) {
+            majorRewriteCount++;
+            reasons.push({
+              id: args.id,
+              action: 'major_rewrite',
+              targetLabel: blockLabel(doc, args.id),
+              summary: shrink.cleared
+                ? `清空「${blockLabel(doc, args.id)}」原有 ${shrink.oldLen} 字正文`
+                : `大幅删减「${blockLabel(doc, args.id)}」正文（${shrink.oldLen} 字 → ${shrink.nextLen} 字）`
+            });
+          }
+        }
+      }
     } else if (name === 'move_block') {
       if (args.id) movedBlocks.add(args.id);
     } else if (name === 'convert_block') {
@@ -127,13 +165,18 @@ export function classifyEditRisk(edits, doc) {
         summary: '将试卷模板整轮转为自由图文（保留正文，清理默认与空模板位）'
       });
     } else if (name === 'update_download_card') {
-      if ((args.clear === true || args.link === '') && doc?.link) {
+      if ((args.clear === true || args.link === '') && (doc?.link||(Array.isArray(doc?.links)&&doc.links.some(link=>link?.url)))) {
         reasons.push({
           id: 'doc:link',
           action: 'clear_download',
           targetLabel: '资料下载链接',
           summary: '清空现有资料下载链接与提取码'
         });
+      }
+    } else if (name === 'set_download_links') {
+      const hasExisting=!!doc?.link||(Array.isArray(doc?.links)&&doc.links.some(link=>link?.url))
+      if(Array.isArray(args.links)&&args.links.length===0&&hasExisting){
+        reasons.push({id:'doc:link',action:'clear_download',targetLabel:'资料下载链接',summary:'清空全部资料下载链接与提取码'})
       }
     } else if (name === 'import_material_to_draft') {
       const existingPages = (doc?.blocks || []).reduce((n, b) => n + (b.type === 'gallery' ? (b.items?.length || 0) : 0), 0);

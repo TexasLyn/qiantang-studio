@@ -12,6 +12,40 @@ async function post(url,body,key,json=false){
     return await response.json()
   }catch(e){if(e.status)throw e;refuse('上游超时或响应不可读，请检查接口')}
 }
+export async function uploadBatch(files, options, env = process.env, callerSignal) {
+  if (!env.LANZOU_UPLOAD_URL) refuse('服务器未配置蓝奏云上传服务')
+  const form = new FormData()
+  form.append('options', JSON.stringify(options || {}))
+  for (const f of files) form.append('file', new Blob([f.bytes]), f.name)
+  let response
+  const timeoutSignal=AbortSignal.timeout(150000)
+  const signal=callerSignal?AbortSignal.any([callerSignal,timeoutSignal]):timeoutSignal
+  try {
+    response = await fetch(env.LANZOU_UPLOAD_URL, {
+      method: 'POST', redirect: 'error', signal,
+      headers: env.LANZOU_KEY ? {Authorization: 'Bearer ' + env.LANZOU_KEY} : {},
+      body: form,
+    })
+  } catch {
+    refuse('蓝奏云上传超时或服务不可用')
+  }
+  let data = null
+  try { data = await response.json() } catch {}
+  if (!response.ok) {
+    const message = data && data.error ? String(data.error) : '蓝奏云上传服务返回 HTTP ' + response.status
+    refuse(message, [400, 413].includes(response.status) ? response.status : 502)
+  }
+  if (!Array.isArray(data?.links)) refuse('蓝奏云上传服务返回异常')
+  const failures=Array.isArray(data.failures)?data.failures:[]
+  const unsharedFiles=Array.isArray(data.unsharedFiles)?data.unsharedFiles:[]
+  if (!data.links.length && !failures.length && !unsharedFiles.length) refuse('蓝奏云上传服务返回异常')
+  for (const link of data.links) {
+    if (!/^https:\/\/[^\s]+$/.test(link?.url || '')) refuse('蓝奏云没有返回分享链接')
+    if (!Array.isArray(link.files)) refuse('蓝奏云上传服务返回异常')
+  }
+  return data
+}
+
 export async function gateway(path,body,readFile){
   if(path==='/api/ai'){
     const {messages,provider='magpie',selectedModel}=JSON.parse(body)

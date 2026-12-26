@@ -43,7 +43,8 @@ async function extractPdfTextPages(file, onProgress, signal) {
     cMapPacked: true,
     standardFontDataUrl: '/pdf/standard_fonts/',
     wasmUrl: '/pdf/wasm/',
-    isEvalSupported: false
+    isEvalSupported: false,
+    enableScripting: false
   });
   const onAbort = () => task.destroy();
   signal?.addEventListener?.('abort', onAbort, { once: true });
@@ -264,7 +265,8 @@ export async function renderMaterialPdfPage(fileKey, pageNum = 1, maxWidth = 128
     cMapPacked: true,
     standardFontDataUrl: '/pdf/standard_fonts/',
     wasmUrl: '/pdf/wasm/',
-    isEvalSupported: false
+    isEvalSupported: false,
+    enableScripting: false
   });
   const onAbort = () => task.destroy();
   signal?.addEventListener?.('abort', onAbort, { once: true });

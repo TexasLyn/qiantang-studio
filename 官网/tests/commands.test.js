@@ -384,7 +384,8 @@ test('edit_text_range：省略 field 时按块类型推断默认字段，仍拒�
   const intro=mk('preface'); intro.body='前言正文';
   const list=mk('list'); list.items=['第一项','第二项'];
   const gallery=mk('gallery');
-  const doc=mkDoc([p,callout,intro,list,gallery]);
+  const quote=mk('quote'); quote.body='引用正文'; quote.source='引用来源';
+  const doc=mkDoc([p,callout,intro,list,gallery,quote]);
   const snap=structuredClone(doc);
 
   const rp=run(doc,'edit_text_range',{id:p.id,find:'旧内容',replace:'新内容'});
@@ -404,8 +405,28 @@ test('edit_text_range：省略 field 时按块类型推断默认字段，仍拒�
   assert.equal(rl.result.itemIndex,1);
   assert.match(rl.doc.blocks[3].items[1],/改后项/);
 
+  const rq=run(doc,'edit_text_range',{id:quote.id,find:'引用正文',replace:'引用更新'});
+  assert.equal(rq.result.field,'body');
+  assert.match(rq.doc.blocks[5].body,/引用更新/);
+  assert.equal(rq.doc.blocks[5].source,'引用来源');
+  const toolsSrc=readFileSync(new URL('../admin/tools.js',import.meta.url),'utf8');
+  assert.match(toolsSrc,/p\/h1\/h2\/h3→text，quote→body，callout\/preface→body/);
+
   assert.throws(()=>run(doc,'edit_text_range',{id:p.id,field:'bogus',find:'旧内容',replace:'x'}),/不支持富文本编辑|field 无效/);
   assert.throws(()=>run(doc,'edit_text_range',{id:gallery.id,find:'旧内容',replace:'x'}),/field 无效/);
+  assert.deepEqual(doc,snap);
+});
+
+test('set_rich_runs：遵守组件 schema 的字段与列表项长度上限',()=>{
+  const heading=mk('h1'); heading.text='旧标题';
+  const list=mk('list'); list.items=['旧项'];
+  const doc=mkDoc([heading,list]);
+  const snap=structuredClone(doc);
+  assert.throws(()=>run(doc,'update_block',{id:heading.id,props:{text:'题'.repeat(601)}}),/600/);
+  assert.throws(()=>run(doc,'set_rich_runs',{id:heading.id,field:'text',runs:[{text:'题'.repeat(601)}]}),/600/);
+  assert.throws(()=>run(doc,'set_rich_runs',{id:list.id,field:'items',itemIndex:0,runs:[{text:'项'.repeat(5001)}]}),/5000/);
+  const ok=run(doc,'set_rich_runs',{id:heading.id,field:'text',runs:[{text:'题'.repeat(600)}]});
+  assert.equal(ok.doc.blocks[0].text,'题'.repeat(600));
   assert.deepEqual(doc,snap);
 });
 
@@ -471,4 +492,24 @@ test('回归：deleteBlock 模板 role 提示 hidden:true 与 convert_to_article
   assert.ok(err.message.includes('update_block'));
   assert.ok(err.message.includes('hidden:true'));
   assert.ok(err.message.includes('convert_to_article'));
+});
+
+test('set_download_links 原子写入全部下载项、同步主链接并彻底清空',()=>{
+  const doc=mkDoc([mkP('正文')]),snapshot=structuredClone(doc)
+  const links=[
+    {name:'试题',url:'https://example.org/s/a',code:'ab12',term:0,createdAt:123,files:[{name:'a.pdf',size:10,fileId:'f1'}]},
+    {name:'答案',url:'https://example.org/s/b',code:'',term:0,files:[{name:'b.pdf',size:20,fileId:'f2'}]},
+  ]
+  const first=run(doc,'set_download_links',{links})
+  assert.equal(first.doc.links.length,2)
+  assert.equal(first.doc.link,'https://example.org/s/a')
+  assert.equal(first.doc.code,'ab12')
+  assert(first.doc.blocks.some(b=>b.role==='download'&&!b.hidden))
+  assert.deepEqual(doc,snapshot)
+  const cleared=run(first.doc,'set_download_links',{links:[]})
+  assert.deepEqual(cleared.doc.links,[])
+  assert.equal(cleared.doc.link,'')
+  assert.equal(cleared.doc.code,'')
+  assert.throws(()=>run(doc,'set_download_links',{links:[{name:'坏',url:'https://u:p@example.org/a',files:[{fileId:'f'}]}]}),/HTTPS/)
+  assert.throws(()=>run(doc,'set_download_links',{links:[{name:'坏',url:'https://example.org/a',files:[{name:'a.pdf'}]}]}),/fileId/)
 });

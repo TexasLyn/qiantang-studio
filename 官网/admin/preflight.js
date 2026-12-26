@@ -1,4 +1,5 @@
 import {sectionIssues} from './exam-sections.js'
+import {normalizeLinks} from './netdisk.js'
 const TXT = v => String(v ?? '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()
 const CODE_RE = /(?:提取码|密码|访问码)\s*[:：]?\s*([\w-]+)/g
 const QNUM_RE = /^\s*[（(]?\s*(\d+)(?=$|[\s.．、:：)）])/
@@ -39,12 +40,14 @@ export function inspectDraft(doc) {
   const itemCount = b => rawItems(b).length
   const idOf = b => (b && b.id) || 'pages'
   const title = TXT(d.meta && d.meta.title)
+  const linkRows = normalizeLinks(d)
+  const hasShareLink = !!TXT(d.link) || linkRows.some(l => isRealUrl(l.url))
   if (!title) add('warn', 'title-empty', 'title', '标题为空，请补充')
   const hasText = b => !!(TXT(b.text) || TXT(b.body) || TXT(b.title))
   const hasDownloadUrl = b => b.role !== 'download' && itemsOf(b).some(it => isRealUrl(it.url))
   const hasContent = visible.some(b => {
     if (b.type === 'header' || b.type === 'footer' || b.role === 'analysis') return false
-    if (b.type === 'downloads') return b.role === 'download' ? !!TXT(d.link) : hasDownloadUrl(b)
+    if (b.type === 'downloads') return b.role === 'download' ? hasShareLink : hasDownloadUrl(b)
     if (b.type === 'gallery') return itemCount(b) > 0
     if (b.type === 'image') return !!(b.key || b.src)
     if (b.type === 'table') return (Array.isArray(b.rows) ? b.rows : []).some(r => Array.isArray(r) ? r.some(c => cellText(c)) : cellText(r))
@@ -143,18 +146,21 @@ export function inspectDraft(doc) {
   }
   const link = TXT(d.link)
   const hasDownloadEntry = visible.some(b => b.type === 'downloads' && hasDownloadUrl(b))
-  let parsed = null
-  if (link) {
-    try { parsed = new URL(link) } catch {}
-    let bad = !/^https:\/\//i.test(link)
+  const parsedLinks = linkRows.map((row, index) => {
+    const value = TXT(row.url), target = index === 0 ? 'link' : `links.${index}`
+    let parsed = null
+    try { parsed = new URL(value) } catch {}
+    let bad = !/^https:\/\//i.test(value)
     if (!bad) bad = !parsed || !!(parsed.username || parsed.password)
-    if (bad) add('warn', 'link-protocol', 'link', '下载链接需为不含账号信息的 HTTPS 地址')
-    if (isExampleLink(link)) add('info', 'link-example', 'link', '这是示例链接，请替换为实际分享地址')
-  } else if (exam && !hasDownloadEntry) {
+    if (bad) add('warn', 'link-protocol', target, '下载链接需为不含账号信息的 HTTPS 地址')
+    if (isExampleLink(value)) add('info', 'link-example', target, '这是示例链接，请替换为实际分享地址')
+    return { row, parsed, target, index }
+  })
+  if (!link && exam && !hasDownloadEntry && !hasShareLink) {
     if (pdfs.length) add('info', 'link-missing', 'link', '已附 PDF 原件，微信正文缺分享链接')
     else add('warn', 'link-missing', 'link', '缺少分享链接或下载入口')
   }
-  const code = TXT(d.code), textCodes = []
+  const code = TXT(parsedLinks[0]?.row.code ?? d.code), textCodes = []
   for (const b of visible) {
     const raw = [b.text, b.body, b.title].map(v => String(v ?? '')).join(' ')
     for (const m of raw.matchAll(CODE_RE)) {
@@ -162,13 +168,14 @@ export function inspectDraft(doc) {
       if (code && m[1] !== code) add('warn', 'code-conflict', idOf(b), `提取码“${m[1]}”与下载提取码“${code}”不一致`)
     }
   }
-  const urlCodes = []
-  if (parsed) for (const [k, v] of parsed.searchParams) if (/^(?:code|pwd)$/i.test(k) && v) urlCodes.push([k, v])
-  if (urlCodes.length) {
-    if (code) for (const [k, v] of urlCodes) if (v !== code)
-      add('warn', 'code-conflict', 'link', `链接参数 ${k}“${v}”与下载提取码“${code}”不一致`)
-    for (const { b, value } of textCodes) {
-      if (code && value !== code) continue
+  for (const { row, parsed, target, index } of parsedLinks) {
+    const rowCode = TXT(row.code), urlCodes = []
+    if (parsed) for (const [k, v] of parsed.searchParams) if (/^(?:code|pwd)$/i.test(k) && v) urlCodes.push([k, v])
+    if (!urlCodes.length) continue
+    if (rowCode) for (const [k, v] of urlCodes) if (v !== rowCode)
+      add('warn', 'code-conflict', target, `链接参数 ${k}“${v}”与下载提取码“${rowCode}”不一致`)
+    if (index === 0) for (const { b, value } of textCodes) {
+      if (rowCode && value !== rowCode) continue
       for (const [k, v] of urlCodes) if (v !== value)
         add('warn', 'code-conflict', idOf(b), `链接参数 ${k}“${v}”与提示提取码“${value}”不一致`)
     }

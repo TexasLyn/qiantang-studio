@@ -1,0 +1,96 @@
+{
+  "charset": {
+    "cjk": 934,
+    "accent": 170,
+    "latin": 286
+  },
+  "proto": {
+    "song-600": {
+      "family": "QTH Song",
+      "weight": "600",
+      "style": "normal",
+      "kb": 230.9,
+      "glyphs": 911,
+      "src": "SourceHanSerifCN-SemiBold.otf",
+      "axes": null,
+      "charset": "cjk"
+    },
+    "kai-400": {
+      "family": "QTH Kai",
+      "weight": "400",
+      "style": "normal",
+      "kb": 19.6,
+      "glyphs": 170,
+      "src": "LXGWWenKai-Regular.ttf",
+      "axes": null,
+      "charset": "accent"
+    },
+    "serif-600": {
+      "family": "QTH Latin Serif",
+      "weight": "600",
+      "style": "normal",
+      "kb": 39.1,
+      "glyphs": 258,
+      "src": "SourceSerif4-VF.ttf",
+      "axes": {
+        "wght": 600,
+        "opsz": 32
+      },
+      "charset": "latin"
+    },
+    "serif-500": {
+      "family": "QTH Latin Serif",
+      "weight": "500",
+      "style": "normal",
+      "kb": 37.9,
+      "glyphs": 258,
+      "src": "SourceSerif4-VF.ttf",
+      "axes": {
+        "wght": 500,
+        "opsz": 14
+      },
+      "charset": "latin"
+    },
+    "serif-400i": {
+      "family": "QTH Latin Serif",
+      "weight": "400",
+      "style": "italic",
+      "kb": 28.4,
+      "glyphs": 258,
+      "src": "SourceSerif4-VF-Italic.ttf",
+      "axes": {
+        "wght": 400,
+        "opsz": 14
+      },
+      "charset": "latin"
+    },
+    "sans-400": {
+      "family": "QTH Latin Sans",
+      "weight": "400",
+      "style": "normal",
+      "kb": 24.8,
+      "glyphs": 280,
+      "src": "InterVariable.ttf",
+      "axes": {
+        "wght": 400,
+        "opsz": 14
+      },
+      "charset": "latin"
+    },
+    "sans-600": {
+      "family": "QTH Latin Sans",
+      "weight": "600",
+      "style": "normal",
+      "kb": 25.4,
+      "glyphs": 280,
+      "src": "InterVariable.ttf",
+      "axes": {
+        "wght": 600,
+        "opsz": 14
+      },
+      "charset": "latin"
+    }
+  },
+  "prod": {},
+  "proto_total_kb": 406.1
+}

@@ -1,4 +1,5 @@
 import {request,block,role,pages,fresh,parseLink,media} from './model.js'
+import {makeLinkRecord,syncPrimary} from './netdisk.js'
 const answer=name=>/答案|参考解答|评分标准|答案解析|answer/i.test(name)
 const put=async(blob,signal)=>(await request('/api/media','POST',blob,signal)).key
 export async function imageItem(file,signal){
@@ -20,7 +21,7 @@ const answerStart=text=>/参考答案|评分参考|^答案/.test(text.replace(/\
 async function getPdfjs(){const pdfjs=await import('/pdf/build/pdf.min.mjs');pdfjs.GlobalWorkerOptions.workerSrc='/pdf/build/pdf.worker.min.mjs';return pdfjs}
 async function withPdf(pdfjs,data,signal,work){
   signal.throwIfAborted()
-  const task=pdfjs.getDocument({data,cMapUrl:'/pdf/cmaps/',cMapPacked:true,standardFontDataUrl:'/pdf/standard_fonts/',wasmUrl:'/pdf/wasm/',isEvalSupported:false})
+  const task=pdfjs.getDocument({data,cMapUrl:'/pdf/cmaps/',cMapPacked:true,standardFontDataUrl:'/pdf/standard_fonts/',wasmUrl:'/pdf/wasm/',isEvalSupported:false,enableScripting:false})
   const cancel=()=>task.destroy()
   signal.addEventListener('abort',cancel,{once:true})
   try{return await work(await task.promise)}finally{signal.removeEventListener('abort',cancel);await task.destroy()}
@@ -224,11 +225,18 @@ async function restore(raw,progress,signal){
   if(input.blocks.some(b=>!b||!Object.hasOwn(BLOCK_DEFS,b.type)||Object.hasOwn(b,'__proto__')))throw Error('图文备份包含未知模块')
   const {article,warnings}=normalizeArticle(input)
   if(warnings.length)throw Error(warnings[0])
-  const doc={...article,exam:!!input.exam,pdfs:[],link:'',code:''}
-  if(input.link){
-    Object.assign(doc,parseLink(String(input.link)))
-    if(input.code!=null)doc.code=String(input.code)
+  const doc={...article,exam:!!input.exam,pdfs:[],link:'',code:'',links:[]}
+  const savedLinks=(Array.isArray(input.links)?input.links:[]).filter(l=>l&&typeof l==='object'&&String(l.url||'').trim())
+  if(savedLinks.length){
+    doc.links=savedLinks.map(l=>{
+      const parsed=parseLink(String(l.url))
+      return makeLinkRecord({...l,url:parsed.link,code:l.code!=null?l.code:parsed.code},doc.meta.title)
+    })
+  }else if(input.link){
+    const parsed=parseLink(String(input.link))
+    doc.links=[makeLinkRecord({name:doc.meta.title,url:parsed.link,code:input.code!=null?input.code:parsed.code},doc.meta.title)]
   }
+  syncPrimary(doc)
   const total=doc.blocks.reduce((n,b)=>n+(b.type==='image'?1:b.type==='gallery'?b.items.length:0),0)
   let done=0
   const upload=async(src,label)=>{

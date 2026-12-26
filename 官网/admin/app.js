@@ -1,6 +1,7 @@
 import {fresh,block,role,pages,request,label} from './model.js'
 import {transact} from './commands.js'
 import {createAgent} from './agent.js'
+import {startBridge} from './bridge.js'
 import {renderMaterialsTree} from './materials-ui.js'
 import {uploadMaterial,moveMaterialScope,copyMaterialScope,deleteMaterial,SCOPE_LABELS,isSupportedMaterialFile} from './materials.js'
 import {btn,toolbar,canvas,tree,workflow} from './view.js'
@@ -720,4 +721,5 @@ try{
   if(state.drafts.length)await openDraft(state.drafts[0].id)
   else reset(fresh(),uid(),0)
   bind()
+  startBridge(api)
 }catch(e){toast('工作台加载失败 · '+e.message);status('请刷新重试')}

@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原型总览 · 钱塘化韵官方网站设计</title>
+<link rel="icon" href="/_site/assets/brand/logo-mark@2x.png">
+<link rel="preload" href="/_site/assets/fonts/song-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/_site/assets/fonts/fonts.css">
+<link rel="stylesheet" href="/_site/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+<main id="main" class="wrap">
+  <div class="page-head">
+    <div class="crumb"><span>设计原型 v1.0</span><span>/</span><span>总览</span></div>
+    <h1>钱塘化韵官方网站 · 设计原型</h1>
+    <p class="lead" style="max-width:46em">桌面与手机同一套响应式页面。标注「真实样本」的条目来自团队提供的材料；其余名称、日期、价格均为版式示例。原型不连接任何真实支付。</p>
+    <div class="inline" style="margin-top:var(--s4)">
+      <a class="btn btn--ghost" href="../设计规范.md">设计规范</a>
+      <a class="btn btn--ghost" href="states.html">状态总览</a>
+      <a class="btn btn--ghost" href="../../00_总览/待决策表.md">待决策表</a>
+    </div>
+  </div>
+
+  <div class="ov">
+    <article class="ov-card">
+      <div><h2>01 首页</h2><p>品牌、搜索、最新试卷、社群入口、原创精品、快速查找、公众号动态。首屏就能开始搜或点。</p>
+        <p><a href="index.html">打开页面</a></p></div>
+      <div class="ov-shots">
+        <div class="ov-shot d"><iframe src="index.html" loading="lazy" tabindex="-1" title="首页 桌面预览" scrolling="no"></iframe></div>
+        <div class="ov-shot m"><iframe src="index.html" loading="lazy" tabindex="-1" title="首页 手机预览" scrolling="no"></iframe></div>
+      </div>
+    </article>
+
+    <article class="ov-card">
+      <div><h2>02 试卷库</h2><p>按考试时间倒序、届别分段、往届折叠。筛选只留届别、考期、含答案；搜索匹配标题与考期。</p>
+        <p><a href="papers.html">默认</a> · <a href="papers.html?q=没有这个词">无搜索结果</a> · <a href="papers.html?state=loading">加载中</a> · <a href="papers.html?all=1">展开往届</a></p></div>
+      <div class="ov-shots">
+        <div class="ov-shot d"><iframe src="papers.html" loading="lazy" tabindex="-1" title="试卷库 桌面预览" scrolling="no"></iframe></div>
+        <div class="ov-shot m"><iframe src="papers.html" loading="lazy" tabindex="-1" title="试卷库 手机预览" scrolling="no"></iframe></div>
+      </div>
+    </article>
+
+    <article class="ov-card">
+      <div><h2>03 试卷详情 · 排版稿（官网直接下载）</h2><p>两个日期分列；右侧常驻「获取」面板；先预览再下载。真实样本。</p>
+        <p><a href="paper.html?id=xuankao-2026-06">默认</a> · <a href="paper.html?id=qicai-2026-10&state=unavailable">下载暂不可用</a> · <a href="paper.html?id=qicai-2026-10&state=corrected">已更正</a> · <a href="paper.html?id=qicai-2026-10&state=offline">已下架</a></p></div>
+      <div class="ov-shots">
+        <div class="ov-shot d"><iframe src="paper.html?id=xuankao-2026-06" loading="lazy" tabindex="-1" title="试卷详情 桌面预览" scrolling="no"></iframe></div>
+        <div class="ov-shot m"><iframe src="paper.html?id=xuankao-2026-06" loading="lazy" tabindex="-1" title="试卷详情 手机预览" scrolling="no"></iframe></div>
+      </div>
+    </article>
+
+    <article class="ov-card">
+      <div><h2>04 试卷详情 · 第三方原件（群获取）</h2><p>同样的版式，「获取」面板换成群号与原文入口，不出现下载按钮。真实样本。</p>
+        <p><a href="paper.html?id=xianyu-2026-12">打开页面</a></p></div>
+      <div class="ov-shots">
+        <div class="ov-shot d"><iframe src="paper.html?id=xianyu-2026-12" loading="lazy" tabindex="-1" title="群获取详情 桌面预览" scrolling="no"></iframe></div>
+        <div class="ov-shot m"><iframe src="paper.html?id=xianyu-2026-12" loading="lazy" tabindex="-1" title="群获取详情 手机预览" scrolling="no"></iframe></div>
+      </div>
+    </article>
+
+    <article class="ov-card">
+      <div><h2>05 原创资料 · 列表与详情</h2><p>版本卡片区分免费版与付费版；购买按钮按「平台成交」形态设计，可整体替换为站内下单。</p>
+        <p><a href="originals.html">列表</a> · <a href="original.html?id=bianjiaoliao">详情（平台成交）</a> · <a href="original.html?id=bianjiaoliao&mode=insite">详情（站内下单）</a> · <a href="original.html?id=bianjiaoliao&state=bought">已购买</a> · <a href="original.html?id=pingxi">另一份资料</a></p></div>
+      <div class="ov-shots">
+        <div class="ov-shot d"><iframe src="original.html?id=bianjiaoliao" loading="lazy" tabindex="-1" title="原创详情 桌面预览" scrolling="no"></iframe></div>
+        <div class="ov-shot m"><iframe src="original.html?id=bianjiaoliao" loading="lazy" tabindex="-1" title="原创详情 手机预览" scrolling="no"></iframe></div>
+      </div>
+    </article>
+
+    <article class="ov-card">
+      <div><h2>06 确认订单 · 购买结果 · 领取</h2><p>站内下单形态：选版本、留邮箱、去平台收银台。结果页三态；领取页凭专属链接下载。</p>
+        <p><a href="checkout.html">确认订单</a> · <a href="order-result.html?state=success">支付成功</a> · <a href="order-result.html?state=pending">确认中</a> · <a href="order-result.html?state=failed">未完成</a> · <a href="redeem.html">领取页</a></p></div>
+      <div class="ov-shots">
+        <div class="ov-shot d"><iframe src="checkout.html" loading="lazy" tabindex="-1" title="确认订单 桌面预览" scrolling="no"></iframe></div>
+        <div class="ov-shot m"><iframe src="order-result.html?state=success" loading="lazy" tabindex="-1" title="购买结果 手机预览" scrolling="no"></iframe></div>
+      </div>
+    </article>
+
+    <article class="ov-card">
+      <div><h2>07 已购资料（找回）</h2><p>不设账号：领取链接、购买平台订单、订单号 + 邮箱三种找回方式；都有兜底的人工入口。</p>
+        <p><a href="library.html">打开页面</a>（页面内「演示：填入示例订单」可看查找结果）</p></div>
+      <div class="ov-shots">
+        <div class="ov-shot d"><iframe src="library.html" loading="lazy" tabindex="-1" title="已购资料 桌面预览" scrolling="no"></iframe></div>
+        <div class="ov-shot m"><iframe src="library.html" loading="lazy" tabindex="-1" title="已购资料 手机预览" scrolling="no"></iframe></div>
+      </div>
+    </article>
+
+    <article class="ov-card">
+      <div><h2>08 关于 · 状态总览</h2><p>关于页承载获取方式、社群、版权与隐私说明（条文为示例文案）；状态总览集中展示所有组件状态。</p>
+        <p><a href="about.html">关于</a> · <a href="states.html">状态总览</a></p></div>
+      <div class="ov-shots">
+        <div class="ov-shot d"><iframe src="about.html" loading="lazy" tabindex="-1" title="关于 桌面预览" scrolling="no"></iframe></div>
+        <div class="ov-shot m"><iframe src="states.html" loading="lazy" tabindex="-1" title="状态总览 手机预览" scrolling="no"></iframe></div>
+      </div>
+    </article>
+  </div>
+
+  <section class="detail-sec" style="padding-bottom:var(--s7)">
+    <h2>怎么看这份原型</h2>
+    <div class="prose">
+      <ul>
+        <li>把浏览器窗口拉宽到 1200 像素以上看桌面版，缩到 400 像素左右看手机版；同一文件自动切换。</li>
+        <li>群号按钮点击即复制；下载按钮点击有反馈，但不会真的下载文件。</li>
+        <li>顶部深色条只用于说明「哪些是示例数据」，正式页面没有。</li>
+        <li>字体使用系统自带字体，因此 macOS 与 Windows 上观感会有细微差别，详见设计规范的字体一节。</li>
+      </ul>
+    </div>
+  </section>
+</main>
+<script src="/_site/app.js"></script>
+</body>
+</html>

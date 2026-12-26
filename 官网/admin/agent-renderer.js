@@ -421,6 +421,7 @@ export function createAgentRenderer(panel) {
   let streamEl = null;
   let barTitleEl = null;
   let modelBtnEl = null;
+  let modeBtnEl = null;
   let uploadsEl = null;
   let chipsEl = null;
   let promptEl = null;
@@ -455,6 +456,7 @@ export function createAgentRenderer(panel) {
               `<button type="button" class="ag-icon-btn" data-a="agentRefMenu" title="引用资料或组件 (@)">@</button>` +
               `<button type="button" class="ag-icon-btn" data-a="agentSkillMenu" title="选择技能 (/)">/</button>` +
               `<span class="ag-live-status"></span>` +
+              `<button type="button" class="ag-pill ag-mode-pill" data-a="agentModeMenu" title="切换 Agent 执行权限"><span>协作</span></button>` +
               `<button type="button" class="ag-pill ag-model-pill" data-a="settings" title="切换模型">${ic('sparkle', 12)}<span>选择模型</span></button>` +
               `<button type="button" class="ag-stop-btn" data-a="agentStop" hidden>${ic('x', 13)}停止</button>` +
               `<button type="button" class="ag-send-btn" data-a="agentSend" title="发送 (Enter)" aria-label="发送">${ic('publish', 15)}<span class="ag-sr-only">发送</span></button>` +
@@ -468,6 +470,7 @@ export function createAgentRenderer(panel) {
     streamEl = panel.querySelector('#agent-log');
     barTitleEl = panel.querySelector('.ag-thread-title');
     modelBtnEl = panel.querySelector('.ag-model-pill');
+    modeBtnEl = panel.querySelector('.ag-mode-pill');
     uploadsEl = panel.querySelector('.ag-uploads');
     chipsEl = panel.querySelector('.ag-chips');
     promptEl = panel.querySelector('#agent-prompt');
@@ -655,6 +658,12 @@ export function createAgentRenderer(panel) {
     if (modelSpan) modelSpan.textContent = modelLabel;
     modelBtnEl.title = `当前模型：${modelLabel}（点击切换）`;
     modelBtnEl.classList.toggle('is-unset', !vm.model);
+
+    const modeLabels = {review: '审阅', collaborative: '协作', autonomous: '自主'};
+    const modeLabel = modeLabels[vm.permissionMode] || modeLabels.collaborative;
+    const modeSpan = modeBtnEl?.querySelector('span');
+    if (modeSpan) modeSpan.textContent = modeLabel;
+    if (modeBtnEl) modeBtnEl.title = `当前执行权限：${modeLabel}（点击切换）`;
 
     // 内联上传进度（无弹窗打断）
     const uploads = vm.uploads || [];

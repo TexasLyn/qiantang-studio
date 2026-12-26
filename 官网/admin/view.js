@@ -1,5 +1,6 @@
 import {checkSummary} from './check-panel.js'
 import {roles,role,pages,label,srcOf,assemble,media} from './model.js'
+import {normalizeLinks} from './netdisk.js'
 export const btn=(a,text='',ic='',cls='',val='')=>`<button data-a="${a}" class="${cls}" data-v="${esc(val)}">${ic?icon(ic):''}${esc(text)}</button>`
 const tool=(a,title,ic)=>`<button data-a="${a}" title="${title}" aria-label="${title}">${icon(ic,17)}</button>`
 export function toolbar(){
@@ -21,7 +22,11 @@ export function body(b,doc){
     case 'quote':return `<blockquote>${rich('body','引用内容')}${text('source','来源','small')}</blockquote>`
     case 'gallery':return `<div class="row"><b>${label(b)}</b><small>${b.items.length} 页</small><span class="space"></span>${btn('pictureStyle',(b.cols||1)+' 列 · '+(b.w||100)+'%','','quiet',b.id)}${btn('addPages','添加','plus','quiet',b.id)}</div>
       <div class="strip">${b.items.map((it,i)=>thumbnail(it,i)).join('')||btn('addPages','导入'+label(b)+' PDF 或图片','upload','empty',b.id)}</div>`
-    case 'downloads':return b.role?btn('link',doc.link?'下载链接　'+doc.link:'添加下载链接与二维码','qr','empty'):btn('legacyLink','编辑下载信息','link')
+    case 'downloads':{
+      if(!b.role)return btn('legacyLink','编辑下载信息','link')
+      const dl=normalizeLinks(doc)
+      return btn('link',dl.length?(dl.length>1?dl.length+' 条下载链接 · '+dl[0].url:'下载链接　'+dl[0].url):'添加下载链接与二维码','qr','empty')
+    }
     case 'divider':return '<hr>'
     case 'image':return btn('pictureStyle','图片格式 · '+b.w+'%','','quiet',b.id)+`<img class="inlinePic" src="${esc(srcOf(b))}" alt="">${text('caption','图片说明','small')}`
     case 'list':return b.items.map((it,i)=>`<div class="row">${b.ordered?i+1+'.':'•'}${field({['items.'+i]:it},'items.'+i,'列表内容')}</div>`).join('')+btn('listAdd','新增一项','plus','quiet')
@@ -48,10 +53,11 @@ export function workflow(doc,state){
   const items=pages(doc)
   const analyzed=role(doc,'choice')?.text||role(doc,'written')?.text
   const step=(i,name,done,html)=>`<section class="step ${done?'done':''}"><h3><span>${done?icon('check',14):pad2(i)}</span>${name}</h3>${html}</section>`
+  const dl=normalizeLinks(doc)
   return step(1,'导入素材',items.length,`<button class="dropzone" data-a="import">${icon('upload',24)}<b>${items.length?'继续添加素材':'选择文件或拖到这里'}</b><small>PDF 自动转图 · 支持批量图片</small></button>
     ${doc.pdfs.map(f=>`<div class="source"><a href="${media(f.key)}" download="${esc(f.name)}">${esc(f.name)}</a>${btn('removePdf','移除','','quiet',f.key)}</div>`).join('')}
     ${items.length?btn('pages','管理 '+items.length+' 页图片','gallery','full'):'<p>也可粘贴图片，导入 Word、Markdown 或旧版 JSON。</p>'}`)+
   step(2,'AI 排版与简析',analyzed,`<p>${doc.exam?'按题号梳理选择题，分类整理非选择题。':'将正文整理为带标题、列表和引用的图文。'}</p>${btn('ai','打开 AI 助手','sparkle','tint full')}`)+
-  step(3,'资料下载',doc.link,`<p>${doc.link?esc(doc.link):'粘贴蓝奏云分享文本，自动识别提取码并生成二维码。'}</p>${btn('link',doc.link?'编辑下载卡':'添加分享链接','link','full')}`)+
+  step(3,'资料下载',dl.length,`<p>${dl.length?(dl.length>1?dl.length+' 条下载链接 · '+esc(dl[0].url):esc(dl[0].url)):'粘贴蓝奏云分享文本，自动识别提取码并生成二维码。'}</p>${btn('link',dl.length?'编辑下载卡':'添加分享链接','link','full')}`)+
   step(4,'预览与分发',state.live,`<p>官网试卷库 · ${state.live?'已上架 v'+state.live:'未上架'}</p>${checkSummary(doc)}${btn('publish','发布与导出','publish','full')}`)
 }

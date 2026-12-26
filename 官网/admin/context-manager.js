@@ -334,7 +334,7 @@ export function createDomainContextState({
           pendingItems.push(`用户取消了「${args?.title || '交互'}」`);
         }
       } else if (
-        ['edit_text_range', 'update_block', 'insert_block', 'delete_block', 'move_block', 'batch_edit', 'set_rich_runs', 'update_meta', 'duplicate_block', 'convert_block', 'update_download_card'].includes(name)
+        ['edit_text_range', 'update_block', 'insert_block', 'delete_block', 'move_block', 'batch_edit', 'set_rich_runs', 'update_meta', 'duplicate_block', 'convert_block', 'update_download_card', 'set_download_links'].includes(name)
       ) {
         completedSteps.push(`${name}(${args?.id || args?.type || 'doc'})`);
       }

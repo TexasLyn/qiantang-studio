@@ -1,0 +1,745 @@
+/* ============================================================================
+   钱塘化韵官方网站 · 设计原型样式表
+   性质：高保真设计稿的载体，不是生产代码。规范说明见 ../设计规范.md
+   ========================================================================== */
+
+/* ---------- 设计令牌 ---------- */
+:root {
+  /* 品牌色：从素材原图不透明像素精确统计得到 */
+  --teal-700: #006456;   /* 小字号文字、悬停态 */
+  --teal-600: #007E6C;   /* 品牌主色 */
+  --teal-500: #1a9382;
+  --teal-100: #cfe7e1;
+  --teal-50: #e9f4f1;
+  --blue-700: #154f88;
+  --blue-600: #1b6cb3;   /* 品牌辅色 */
+  --blue-50: #e8f0f8;
+  --seal: #e60012;       /* 印章红：仅小面积点睛与错误态 */
+
+  /* 墨色：正文与辅助文字 */
+  --ink-900: #10201d;
+  --ink-700: #344846;
+  --ink-500: #5d706e;
+  --ink-300: #b3c0be;    /* 仅装饰与禁用 */
+
+  /* 纸色与线 */
+  --paper: #ffffff;
+  --paper-2: #f4f8f7;
+  --paper-3: #e7efed;
+  --line: #d9e2e0;
+  --line-strong: #b9c6c4;
+
+  /* 状态色（前景 / 背景 / 边框） */
+  --ok-fg: #0a6b4f;  --ok-bg: #e6f4ee;  --ok-line: #9fd0bf;
+  --warn-fg: #7a5200; --warn-bg: #fff4d9; --warn-line: #e6c06a;
+  --err-fg: #a61b14; --err-bg: #fdecea; --err-line: #efb3af;
+  --info-fg: #154f88; --info-bg: #e9f1f9; --info-line: #a9c7e6;
+
+  /* 字体 —— 四个角色，各司其职。理由与授权见 ../字体方案说明.md
+     汉字正文与界面：一律用系统无衬线，不加载网络字体（首屏最快、无字体闪烁）
+     宋体：只做标题，撑起出版物的骨架
+     西文衬线：品牌英文、标语、栏目序号、届别等「编辑性数字」
+     西文无衬线：日期、价格、群号、订单号等「数据数字」，保证等宽对齐
+
+     注意：下面两个西文族**故意不以 serif / sans-serif 结尾**。
+     它们会被拼进 --font-display / --font-num 的中间，一旦带上通用族关键字，
+     浏览器就在西文之后直接落到系统默认衬线/无衬线，后面的中文族永远轮不到。 */
+  --font-hei: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "MiSans",
+              "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC",
+              "Segoe UI", system-ui, sans-serif;
+  --font-song: "QTH Song", "QTH Song Fallback", "Songti SC", "STSong", "Noto Serif CJK SC",
+               "Source Han Serif SC", SimSun, serif;
+  --font-kai: "QTH Kai", "Kaiti SC", "STKaiti", KaiTi, "楷体", serif;
+  --font-latin-serif: "QTH Latin Serif", Georgia, "Times New Roman";
+  --font-latin-sans: "QTH Latin Sans", -apple-system, "Segoe UI", "Helvetica Neue", Arial;
+
+  /* 组合角色 */
+  --font-display: var(--font-latin-serif), var(--font-song);   /* 展示标题：西文衬线 + 思源宋体 */
+  --font-num: var(--font-latin-sans), var(--font-hei);        /* 数据数字 + 正文里的拉丁字符 */
+  --font-brand: var(--font-latin-serif), var(--font-song);     /* 品牌英文与标语 */
+
+  /* 旧名保留：字体实验室的对照组与既有规则仍引用 */
+  --sans: var(--font-hei);
+  --latin: var(--font-brand);
+
+  /* 字号阶梯 */
+  --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; --fs-base: 15px; --fs-lg: 17px;
+  --fs-xl: 20px; --fs-2xl: 24px; --fs-3xl: 32px; --fs-4xl: 48px;
+
+  /* 间距（4px 基准） */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px;
+
+  --radius: 3px;
+  --header-h: 64px;
+  --tabbar-h: 56px;
+  --shadow: 0 1px 2px rgba(16, 32, 29, .08), 0 6px 20px rgba(16, 32, 29, .08);
+}
+
+/* ---------- 基础 ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font-hei);
+  font-size: 16px;
+  line-height: 1.75;
+  color: var(--ink-900);
+  background: var(--paper);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* 中文排版：严格断行（避免行首闭合标点）、标点挤压、字距正常 */
+  line-break: strict;
+  text-spacing-trim: normal;
+  font-kerning: normal;
+  text-rendering: optimizeLegibility;
+}
+img { max-width: 100%; display: block; }
+a { color: var(--teal-700); text-decoration: none; text-underline-offset: 3px; }
+a:hover { color: var(--teal-600); }
+main a:not(.btn):not(.row):not(.chip):hover { text-decoration: underline; }
+h1, h2, h3, h4 { margin: 0; line-height: 1.25; font-weight: 600; letter-spacing: .01em; }
+p { margin: 0; text-wrap: pretty; }
+ul { margin: 0; padding: 0; list-style: none; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--teal-700); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.num { font-family: var(--font-num); font-variant-numeric: lining-nums tabular-nums; }
+.muted { color: var(--ink-500); }
+.small { font-size: var(--fs-md); }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 var(--s5); }
+main { min-height: 60vh; }
+.skip { position: absolute; left: var(--s4); top: -60px; background: var(--paper); padding: var(--s2) var(--s4); border: 1px solid var(--teal-600); z-index: 60; }
+.skip:focus { top: var(--s2); }
+
+/* ---------- 排版角色 ----------
+   一处定义，全站引用。改字号/字重/字距只改这里，不动组件。
+   宋体只承担「标题」这一类角色：首屏主标题、页面标题、详情标题、栏目标题、
+   页脚栏目标题。条目名称、导航、按钮、标签、正文一律黑体，保证扫读效率。 */
+
+/* 标题：宋体立骨。西文与数字走 Source Serif，汉字走思源宋体 */
+.hero h1, .page-head h1, .detail-head h1, .result-page h1,
+.sec-title, .step h2, .ov-card h2,
+.footer h4 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-synthesis: none;              /* 子集只有 600 一档，不要合成粗体 */
+  letter-spacing: .02em;
+  text-wrap: balance;
+}
+/* 宋体的字面比黑体小，行高要放宽一档才不显得挤 */
+.hero h1 { line-height: 1.26; }
+.page-head h1, .detail-head h1 { line-height: 1.32; }
+.sec-title, .step h2 { line-height: 1.35; }
+.footer h4 { line-height: 1.4; }
+
+/* 数据数字：等宽等高，列内纵向对齐 */
+.row-date, .row-pub, .feed time, .price, .summary .total dd, .thumb span,
+.footer-bottom, .row-date small, .price small, .index-big small, .table .num,
+.group .num, .meta dd .num, .log b, .log time, .crumbs .num {
+  font-family: var(--font-num);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+
+/* 编辑性数字：栏目序号、届别、步骤序号、价格大字 —— 衬线等高数字 */
+.sec-num, .cohort b, .index-big a, .step::before, .get-panel .lead-price b {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+  font-synthesis: none;
+}
+
+/* 品牌英文与标语 */
+.footer-bottom .latin, .cover--css i { font-family: var(--font-brand); }
+
+/* ---------- 化学式与上下标 ----------
+   全站化学式一律包 .chem。规则：
+   1. 拉丁字母与数字走西文无衬线（Inter），不用宋体/黑体自带的拉丁字形，避免字母间距忽宽忽窄
+   2. 上下标用 position:relative + bottom/top，不用 vertical-align: sub/sup —— 后者各浏览器偏移量不一致，
+      且会继承父级的 line-height，把整行撑高
+   3. line-height: 0 让上下标不参与行高计算，行距与普通文字完全一致
+   4. white-space: nowrap 防止「H2SO4」在窄屏被拆到两行 */
+.chem { font-family: var(--font-num); white-space: nowrap; font-variant-numeric: lining-nums; }
+.chem sub, .chem sup {
+  font-family: var(--font-num);
+  font-size: .72em; line-height: 0; position: relative; vertical-align: baseline;
+}
+.chem sub { bottom: -.22em; }
+.chem sup { top: -.42em; }
+.chem sub sub, .chem sup sup, .chem sub sup, .chem sup sub { font-size: 1em; }
+/* 离子：下标与上标同位叠放（SO₄²⁻、NH₄⁺）。
+   inline-grid 两行排布：第 1 行放上标、第 2 行放下标，网格容器的基线取第 1 行（即上标）的基线。
+   line-height 定为 .89em（= .64 个父级 em），正好是「上标 +.42em / 下标 −.22em」之间的距离；
+   vertical-align .58em 把上标基线抬到 +.42em。两个数字都按 .72em 的字号计。
+   只写一个上标或一个下标时不要用 .chem-ion（空行会破坏基线），直接用 .chem sup / .chem sub。 */
+.chem-ion {
+  display: inline-grid; grid-template-columns: auto; grid-template-rows: auto auto;
+  font-size: .72em; line-height: .89; vertical-align: .58em;
+}
+.chem-ion > sup { grid-row: 1; position: static; font-size: 1em; line-height: inherit; }
+.chem-ion > sub { grid-row: 2; position: static; font-size: 1em; line-height: inherit; }
+/* 希腊字母与符号（Δ、⇌、℃、±、×）沿用西文无衬线；思源宋体子集已含这些字形，标题里也能正常显示 */
+
+/* ---------- 原型标注（非设计内容） ---------- */
+.pt-bar {
+  background: var(--ink-900); color: #e6edec; font-size: var(--fs-xs); line-height: 1.5;
+  padding: 6px var(--s4); text-align: center; letter-spacing: .02em;
+}
+.pt-bar a { color: #bfe3da; margin-left: var(--s3); }
+.pt { font-size: var(--fs-xs); line-height: 1.4; color: var(--info-fg); background: var(--info-bg);
+      border: 1px solid var(--info-line); border-radius: var(--radius); padding: 0 5px; white-space: nowrap; font-style: normal; }
+.pt-real { color: var(--ok-fg); background: var(--ok-bg); border-color: var(--ok-line); }
+.pt-note { font-size: var(--fs-sm); color: var(--ink-500); }
+
+/* ---------- 页眉 ---------- */
+.header {
+  position: sticky; top: 0; z-index: 30; height: var(--header-h);
+  background: rgba(255, 255, 255, .96); backdrop-filter: saturate(1.4) blur(8px);
+  border-bottom: 1px solid var(--line);
+}
+.header .wrap { height: 100%; display: flex; align-items: center; gap: var(--s6); }
+.brand { display: flex; align-items: center; flex: none; }
+.brand img { height: 40px; width: auto; }
+.nav { display: flex; gap: var(--s2); flex: 1; }
+.nav a {
+  color: var(--ink-700); font-size: var(--fs-lg); padding: 6px 10px; border-radius: var(--radius);
+}
+.nav a:hover { background: var(--paper-2); color: var(--ink-900); }
+.nav a[aria-current="page"] { color: var(--teal-700); font-weight: 600; box-shadow: inset 0 -2px 0 var(--teal-600); border-radius: 0; }
+.header-actions { display: flex; align-items: center; gap: var(--s2); flex: none; }
+.mobile-nav { display: none; }
+
+/* ---------- 按钮 ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
+  min-height: 44px; padding: 0 var(--s5); border-radius: var(--radius); border: 1px solid transparent;
+  font-size: var(--fs-lg); font-weight: 500; line-height: 1.2; cursor: pointer; white-space: nowrap;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.btn svg { width: 18px; height: 18px; flex: none; }
+.btn--primary { background: var(--teal-600); color: #fff; border-color: var(--teal-600); }
+.btn--primary:hover { background: var(--teal-700); border-color: var(--teal-700); color: #fff; }
+.btn--ghost { background: var(--paper); color: var(--ink-900); border-color: var(--line-strong); }
+.btn--ghost:hover { border-color: var(--teal-600); color: var(--teal-700); }
+.btn--quiet { background: transparent; color: var(--teal-700); padding: 0 var(--s2); min-height: 36px; }
+.btn--quiet:hover { background: var(--teal-50); }
+.btn--danger { background: var(--err-bg); color: var(--err-fg); border-color: var(--err-line); }
+.btn--sm { min-height: 36px; padding: 0 var(--s3); font-size: var(--fs-md); }
+.btn--lg { min-height: 52px; padding: 0 var(--s6); font-size: var(--fs-xl); }
+.btn--block { width: 100%; }
+.btn[disabled], .btn.is-disabled { background: var(--paper-3); color: var(--ink-500); border-color: var(--line); cursor: not-allowed; }
+.btn.is-copied { background: var(--ok-bg); color: var(--ok-fg); border-color: var(--ok-line); }
+.icon-btn {
+  display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius);
+  border: 1px solid var(--line-strong); background: var(--paper); cursor: pointer; color: var(--ink-900);
+}
+.icon-btn svg { width: 20px; height: 20px; }
+.icon-btn:hover { border-color: var(--teal-600); color: var(--teal-700); }
+.menu-btn { display: none; }
+
+/* ---------- 标签 ---------- */
+.tag {
+  display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); line-height: 1.5;
+  padding: 1px 7px; border: 1px solid var(--line-strong); border-radius: var(--radius);
+  color: var(--ink-700); background: var(--paper); white-space: nowrap; font-weight: 400;
+}
+.tag--ok { color: var(--ok-fg); background: var(--ok-bg); border-color: var(--ok-line); }
+.tag--warn { color: var(--warn-fg); background: var(--warn-bg); border-color: var(--warn-line); }
+.tag--err { color: var(--err-fg); background: var(--err-bg); border-color: var(--err-line); }
+.tag--info { color: var(--info-fg); background: var(--info-bg); border-color: var(--info-line); }
+.tag--teal { color: var(--teal-700); background: var(--teal-50); border-color: var(--teal-100); }
+.tag--seal { color: #fff; background: var(--seal); border-color: var(--seal); font-weight: 600; letter-spacing: .04em; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+/* ---------- 提示条 ---------- */
+.callout {
+  display: grid; grid-template-columns: 22px 1fr; gap: var(--s3); padding: var(--s4);
+  border: 1px solid var(--line); border-left-width: 3px; border-radius: var(--radius);
+  background: var(--paper-2); font-size: var(--fs-base); line-height: 1.65;
+}
+.callout svg { width: 20px; height: 20px; margin-top: 2px; }
+.callout strong { font-weight: 600; }
+.callout--warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--ink-900); }
+.callout--warn svg { color: var(--warn-fg); }
+.callout--err { background: var(--err-bg); border-color: var(--err-line); }
+.callout--err svg { color: var(--err-fg); }
+.callout--info { background: var(--info-bg); border-color: var(--info-line); }
+.callout--info svg { color: var(--info-fg); }
+.callout--ok { background: var(--ok-bg); border-color: var(--ok-line); }
+.callout--ok svg { color: var(--ok-fg); }
+.callout .btn { margin-top: var(--s2); justify-self: start; }
+
+/* ---------- 首页首屏 ---------- */
+.hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--line); }
+.hero .wrap { position: relative; z-index: 1; padding-top: var(--s7); padding-bottom: var(--s8); }
+/* 小标：细横线 + 一句中英混排。用行内流而不是 flex，窄屏折行时不会把中英文拆成两栏 */
+.eyebrow {
+  font-size: var(--fs-sm); letter-spacing: .16em; color: var(--teal-700); font-weight: 500;
+  line-height: 1.9;
+}
+.eyebrow::before {
+  content: ""; display: inline-block; width: 28px; height: 1px; background: var(--teal-600);
+  vertical-align: middle; margin-right: var(--s3);
+}
+/* 一句小标里两种气质：品牌英文用西文衬线，中文说明用黑体 */
+.eyebrow .latin { font-family: var(--font-brand); font-weight: 500; letter-spacing: .2em; white-space: nowrap; }
+.hero h1 { font-size: var(--fs-4xl); margin: var(--s4) 0 var(--s4); max-width: 15em; }
+.lead { font-size: var(--fs-xl); color: var(--ink-700); max-width: 34em; line-height: 1.6; }
+/* 潮纹：矢量线描（/_site/assets/brand/tide.svg，1201×540）。按原始宽高比整幅摆放，不裁切；
+   只在左侧做渐隐，浪峰顶部与画面右缘都是图形自身的自然边缘，所以不会出现平切边。 */
+.hero .tide {
+  position: absolute; right: 0; bottom: 0; width: 58%; max-width: 900px; aspect-ratio: 1201 / 540;
+  background: url("/_site/assets/brand/tide.svg") right bottom / 100% 100% no-repeat;
+  opacity: .62;
+  -webkit-mask-image: linear-gradient(90deg, transparent 4%, rgba(0, 0, 0, .5) 26%, #000 50%);
+  mask-image: linear-gradient(90deg, transparent 4%, rgba(0, 0, 0, .5) 26%, #000 50%);
+  pointer-events: none;
+}
+.search {
+  display: flex; margin-top: var(--s6); max-width: 640px; border: 1px solid var(--line-strong);
+  border-radius: var(--radius); background: var(--paper); overflow: hidden;
+}
+.search:focus-within { border-color: var(--teal-600); box-shadow: 0 0 0 3px var(--teal-100); }
+.search input {
+  flex: 1; min-width: 0; border: 0; padding: 0 var(--s4); font: inherit; font-size: var(--fs-lg);
+  height: 52px; background: transparent; color: var(--ink-900);
+}
+.search input:focus { outline: none; }
+.search input::placeholder { color: var(--ink-500); }
+.search .btn { border-radius: 0; min-height: 52px; }
+/* 快捷词不做成胶囊标签：一行索引式文字链接。
+   分隔线放在每一项的「后面」而不是前面——折行时线只会落在行尾，不会孤零零地顶在行首。 */
+.chips { margin-top: var(--s4); font-size: var(--fs-base); line-height: 2.1; }
+.chips > span { font-size: var(--fs-sm); color: var(--ink-500); letter-spacing: .08em; margin-right: var(--s2); }
+.chip { color: var(--ink-700); white-space: nowrap; }
+.chip:not(:last-child)::after {
+  content: ""; display: inline-block; width: 1px; height: 1em; background: var(--line-strong);
+  vertical-align: -.14em; margin: 0 var(--s3);
+}
+.chip:hover { color: var(--teal-700); text-decoration: underline; text-underline-offset: 4px; }
+
+/* ---------- 章节标题 ---------- */
+.sec { padding: var(--s7) 0 var(--s6); border-bottom: 1px solid var(--line); }
+.sec-head { display: flex; align-items: baseline; gap: var(--s3); margin-bottom: var(--s5); }
+/* 栏目序号与标题之间一条细竖线：与首屏小标前的细横线是同一套记号 */
+.sec-num {
+  font-size: var(--fs-2xl); color: var(--teal-700); line-height: 1;
+  padding-right: var(--s3); border-right: 1px solid var(--line-strong);
+}
+.sec-title { font-size: var(--fs-2xl); display: flex; align-items: center; gap: var(--s2); }
+.sec-desc { color: var(--ink-500); font-size: var(--fs-base); flex: 1; min-width: 0; }
+.sec-more { margin-left: auto; font-size: var(--fs-base); white-space: nowrap; }
+.sec-more:hover { text-decoration: underline; }
+.seal-mark { width: 20px; height: 20px; }
+
+/* ---------- 试卷目录行 ---------- */
+.rows { border-top: 1px solid var(--line-strong); }
+.rows-head, .row {
+  display: grid; grid-template-columns: 96px minmax(0, 1fr) 104px 88px; gap: var(--s4); align-items: center;
+}
+.rows-head { font-size: var(--fs-xs); color: var(--ink-500); padding: 8px var(--s2); letter-spacing: .04em; }
+.row {
+  padding: var(--s3) var(--s2); border-bottom: 1px solid var(--line); color: inherit; position: relative;
+  transition: background .12s;
+}
+.row:hover { background: var(--paper-2); }
+.row:hover .row-title { color: var(--teal-700); }
+/* 考期是教师扫读的第一落点：衬线等高数字，与栏目序号、届别同一套「编辑性数字」 */
+.row-date { font-size: var(--fs-xl); color: var(--ink-900); letter-spacing: .01em; }
+.row-date small { display: block; font-family: var(--font-num); font-size: var(--fs-xs); font-weight: 400; color: var(--ink-500); line-height: 1.4; letter-spacing: 0; }
+.row-title { font-size: var(--fs-lg); font-weight: 600; line-height: 1.45; }
+.row-sub { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; align-items: center; font-size: var(--fs-md); color: var(--ink-500); }
+/* 命题来源不是状态，不占标签位：降级为标签后的一小段灰字 */
+.row-note { padding-left: 8px; border-left: 1px solid var(--line); }
+/* 目录行里的原型标注（示例 / 真实样本）不占标签位：去掉边框与底色 */
+.row-sub .pt { border: 0; background: none; padding: 0; color: var(--ink-500); }
+.row-sub .pt-real { color: var(--ok-fg); }
+.row-get { font-size: var(--fs-md); color: var(--ink-700); display: flex; align-items: center; gap: 6px; }
+.row-get svg { width: 16px; height: 16px; color: var(--teal-600); }
+.row-pub { font-size: var(--fs-md); color: var(--ink-500); }
+.cohort { display: flex; align-items: baseline; gap: var(--s3); margin: var(--s6) 0 var(--s2); }
+.cohort:first-child { margin-top: 0; }
+.cohort b { font-size: var(--fs-3xl); color: var(--ink-900); line-height: 1; }
+.cohort span { color: var(--ink-500); font-size: var(--fs-md); }
+.cohort .line { flex: 1; height: 1px; background: var(--line); }
+.archive-more { margin-top: var(--s4); }
+
+/* ---------- 两栏 ---------- */
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--s7); align-items: start; }
+/* 窄屏下第一栏会被 display:contents 打散成 .cols 的直接 flex 项；
+   不给 min-width:0 的话，文件表的 620px 最小宽度会把整栏撑破，页面横向溢出 */
+.cols > *, .cols > div > * { min-width: 0; }
+.aside { position: sticky; top: calc(var(--header-h) + var(--s5)); display: grid; gap: var(--s5); }
+
+/* ---------- 面板 ---------- */
+.panel { background: var(--paper); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: var(--s5); }
+.panel h3 { font-size: var(--fs-xl); margin-bottom: var(--s2); }
+.panel > :last-child { margin-bottom: 0; }
+.panel-quiet { background: var(--paper-2); border-color: var(--line); }
+.stack { display: grid; gap: var(--s3); }
+.stack-5 { display: grid; gap: var(--s5); }
+.inline { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+/* 一行文字链接，用细竖线分隔：三个描边按钮在这里没有信息量。
+   分隔线同样放在每一项后面，折行时不会顶在行首。 */
+.linkrow { font-size: var(--fs-base); line-height: 2.1; }
+.linkrow > * { color: var(--teal-700); white-space: nowrap; }
+.linkrow > *:not(:last-child)::after {
+  content: ""; display: inline-block; width: 1px; height: 1em; background: var(--line-strong);
+  vertical-align: -.14em; margin: 0 var(--s3);
+}
+.linkbtn { background: none; border: 0; padding: 0; color: var(--teal-700); cursor: pointer; font: inherit; }
+.linkbtn:hover { text-decoration: underline; text-underline-offset: 3px; }
+.price { font-size: var(--fs-xl); font-weight: 500; color: var(--ink-900); }
+.price small { font-family: var(--font-num); font-size: var(--fs-md); font-weight: 400; color: var(--ink-500); }
+
+/* 群入口 */
+.group { display: grid; grid-template-columns: 36px 1fr auto; gap: var(--s3); align-items: center; padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
+.group:last-child { border-bottom: 0; padding-bottom: 0; }
+.group-ic { width: 36px; height: 36px; border-radius: var(--radius); display: grid; place-items: center; background: var(--teal-50); color: var(--teal-700); }
+.group-ic--student { background: var(--blue-50); color: var(--blue-700); }
+.group-ic svg { width: 20px; height: 20px; }
+.group b { display: block; font-weight: 600; font-size: var(--fs-base); line-height: 1.4; }
+.group .num { color: var(--ink-500); font-size: var(--fs-base); }
+.group-note { font-size: var(--fs-md); color: var(--ink-500); margin-top: var(--s2); line-height: 1.6; }
+
+/* ---------- 原创卡片 ----------
+   不给每张卡片套边框：试卷列表本来就是无容器的目录行，原创资料保持同一套逻辑，
+   靠列间细线分栏（手机端改为行间细线），像期刊的目录页而不是一排卡片。 */
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s5); }
+.card {
+  display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: var(--s4); color: inherit;
+  padding-left: var(--s5); border-left: 1px solid var(--line);
+}
+.card:first-child { padding-left: 0; border-left: 0; }
+.card:hover { color: inherit; }
+.card:hover h3 { color: var(--teal-700); }
+.cover { aspect-ratio: 4 / 5; border-radius: 2px; overflow: hidden; background: var(--paper-3); border: 1px solid var(--line); }
+.cover img { width: 100%; height: 100%; object-fit: cover; }
+.cover--css { display: grid; align-content: end; padding: 10px; background: linear-gradient(180deg, #fff 30%, var(--paper-3)); position: relative; }
+.cover--css::before {
+  content: ""; position: absolute; inset: 0;
+  background: url("/_site/assets/brand/tide.svg") right bottom / 168% auto no-repeat; opacity: .6;
+  -webkit-mask-image: linear-gradient(180deg, transparent 5%, #000 42%, rgba(0, 0, 0, .3) 100%);
+  mask-image: linear-gradient(180deg, transparent 5%, #000 42%, rgba(0, 0, 0, .3) 100%);
+}
+.cover--css span { position: relative; font-size: var(--fs-sm); font-weight: 600; line-height: 1.4; color: var(--ink-900); padding-top: var(--s5); }
+.cover--css i { position: absolute; left: 10px; top: 12px; font: normal 11px/1 var(--font-hei); color: var(--teal-700); letter-spacing: .12em; }
+.cover--css .mark { position: absolute; right: 10px; top: 8px; width: 26px; height: auto; }
+.card h3 { font-size: var(--fs-lg); line-height: 1.4; margin-bottom: 4px; }
+.card p { font-size: var(--fs-md); color: var(--ink-500); line-height: 1.6; }
+.card-meta { margin-top: var(--s2); font-size: var(--fs-md); color: var(--ink-700); display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+
+/* ---------- 快速索引 ---------- */
+.index { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s5); }
+.index h3 { font-size: var(--fs-md); color: var(--ink-500); font-weight: 500; letter-spacing: .04em; margin-bottom: var(--s3); }
+.index-big { display: flex; gap: var(--s5); }
+.index-big a { font-size: var(--fs-3xl); color: var(--ink-900); line-height: 1; }
+.index-big a:hover { color: var(--teal-700); }
+.index-big small { font-family: var(--font-num); font-size: var(--fs-md); font-weight: 400; color: var(--ink-500); display: block; margin-top: 4px; }
+.linklist li { padding: 7px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-base); display: flex; justify-content: space-between; gap: var(--s3); }
+.linklist li:last-child { border-bottom: 0; }
+.linklist span { color: var(--ink-500); font-size: var(--fs-md); white-space: nowrap; }
+
+/* ---------- 动态 ---------- */
+.feed li { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: var(--s4); padding: var(--s3) 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+.feed li:last-child { border-bottom: 0; }
+.feed time { font-size: var(--fs-md); color: var(--ink-500); }
+.feed a { color: var(--ink-900); font-weight: 500; }
+.feed a:hover { color: var(--teal-700); }
+
+/* ---------- 列表页工具条 ---------- */
+.page-head { padding: var(--s6) 0 var(--s5); border-bottom: 1px solid var(--line-strong); }
+.crumb { font-size: var(--fs-md); color: var(--ink-500); margin-bottom: var(--s2); display: flex; gap: var(--s2); flex-wrap: wrap; }
+.crumb a { color: inherit; }
+.page-head h1 { font-size: var(--fs-3xl); }
+.page-head .lead { font-size: var(--fs-lg); margin-top: var(--s2); }
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; padding: var(--s4) 0; border-bottom: 1px solid var(--line); }
+.toolbar .search { margin: 0; flex: 1 1 280px; min-width: 0; max-width: none; }
+.toolbar .search input { height: 40px; font-size: var(--fs-base); }
+.toolbar .search .btn { min-height: 40px; }
+.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; }
+.seg button { background: var(--paper); border: 0; border-right: 1px solid var(--line); padding: 0 var(--s3); height: 38px; font-size: var(--fs-base); color: var(--ink-700); cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button:hover { background: var(--paper-2); }
+.seg button[aria-pressed="true"] { background: var(--teal-600); color: #fff; }
+.select { height: 40px; border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 0 var(--s3); font: inherit; font-size: var(--fs-base); background: var(--paper); color: var(--ink-900); }
+.check { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-base); color: var(--ink-700); height: 40px; }
+.check input { width: 16px; height: 16px; accent-color: var(--teal-600); margin: 0; }
+.result-line { display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s3) 0; font-size: var(--fs-md); color: var(--ink-500); flex-wrap: wrap; }
+
+/* 状态：空 / 无结果 / 加载 */
+.state { text-align: center; padding: var(--s8) var(--s5); border: 1px dashed var(--line-strong); border-radius: var(--radius); margin: var(--s5) 0 var(--s7); background: var(--paper-2); }
+.state svg { width: 36px; height: 36px; color: var(--ink-300); margin: 0 auto var(--s3); }
+.state h3 { font-size: var(--fs-xl); margin-bottom: var(--s2); }
+.state p { color: var(--ink-500); font-size: var(--fs-base); max-width: 34em; margin: 0 auto; }
+.state .inline { justify-content: center; margin-top: var(--s4); }
+.skel { display: block; height: 12px; border-radius: 2px; background: linear-gradient(90deg, var(--paper-3) 25%, var(--paper-2) 50%, var(--paper-3) 75%); background-size: 200% 100%; animation: skel 1.2s linear infinite; margin: var(--s2) 0; }
+@keyframes skel { to { background-position: -200% 0; } }
+.skel-row { display: grid; grid-template-columns: 96px 1fr 104px 88px; gap: var(--s4); padding: var(--s4) var(--s2); border-bottom: 1px solid var(--line); }
+
+/* ---------- 详情页 ---------- */
+.detail-head { padding: var(--s6) 0 var(--s5); }
+.detail-head h1 { font-size: var(--fs-3xl); line-height: 1.34; margin: var(--s2) 0 var(--s3); }
+.meta { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s6); margin: 0; padding: var(--s4) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.meta div { display: flex; gap: var(--s2); align-items: baseline; font-size: var(--fs-base); }
+.meta dt { color: var(--ink-500); }
+.meta dd { margin: 0; color: var(--ink-900); font-weight: 500; }
+.meta dd .pt { margin-left: 4px; }
+.detail-sec { padding: var(--s6) 0; border-bottom: 1px solid var(--line); }
+.detail-sec:last-child { border-bottom: 0; }
+.detail-sec h2 { font-size: var(--fs-xl); margin-bottom: var(--s4); display: flex; align-items: baseline; gap: var(--s3); }
+.detail-sec h2 span { font-size: var(--fs-md); color: var(--ink-500); font-weight: 400; }
+.get-panel h3 { font-size: var(--fs-xl); }
+.get-panel .lead-price { display: flex; align-items: baseline; gap: var(--s2); margin-bottom: var(--s4); }
+.get-panel .lead-price b { font-size: 28px; }
+.get-list { display: grid; gap: var(--s2); margin: var(--s4) 0; font-size: var(--fs-base); color: var(--ink-700); }
+.get-list li { display: grid; grid-template-columns: 18px 1fr; gap: var(--s2); }
+.get-list svg { width: 18px; height: 18px; color: var(--teal-600); margin-top: 3px; }
+/* 获取面板里的三条说明用的是同一个对勾图标，没有信息量：
+   改成左侧一条细线 + 纯文字。首页「资料怎么获取」的三种图标各有含义，保持原样。 */
+.get-list--plain { gap: var(--s2); padding-left: var(--s3); border-left: 2px solid var(--teal-100); font-size: var(--fs-md); line-height: 1.7; }
+.get-list--plain li { display: block; }
+.get-list--plain svg { display: none; }
+
+/* 预览 */
+.preview { display: grid; grid-auto-flow: column; grid-auto-columns: 172px; gap: var(--s3); overflow-x: auto; padding: 2px 2px var(--s3); scroll-snap-type: x mandatory; }
+.thumb { scroll-snap-align: start; border: 1px solid var(--line-strong); border-radius: 2px; overflow: hidden; background: #fff; }
+.thumb img { width: 100%; aspect-ratio: 210 / 297; object-fit: cover; object-position: top; }
+.thumb span { display: block; font-size: var(--fs-xs); color: var(--ink-500); padding: 3px 6px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.thumb--more { display: grid; place-items: center; aspect-ratio: 210 / 297; border-style: dashed; color: var(--ink-500); font-size: var(--fs-md); text-align: center; padding: var(--s3); }
+.thumb--more a { display: block; }
+
+/* 文件表 */
+.table { width: 100%; border-collapse: collapse; font-size: var(--fs-base); }
+.table th { text-align: left; font-weight: 500; color: var(--ink-500); font-size: var(--fs-xs); letter-spacing: .04em; padding: 8px var(--s3); border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
+.table td { padding: var(--s3); border-bottom: 1px solid var(--line); vertical-align: middle; }
+.table tr:last-child td { border-bottom: 0; }
+.table .t-right { text-align: right; }
+.table ul { display: grid; gap: 2px; }
+.table tr.is-old td { color: var(--ink-500); background: var(--paper-2); }
+
+/* 版本卡片 */
+.versions { display: grid; gap: var(--s3); }
+.version { position: relative; display: block; border: 1px solid var(--line-strong); border-radius: var(--radius); padding: var(--s4); cursor: pointer; transition: border-color .15s, background .15s; }
+.version input { position: absolute; opacity: 0; pointer-events: none; }
+.version:has(input:checked) { border-color: var(--teal-600); box-shadow: inset 0 0 0 1px var(--teal-600); background: var(--teal-50); }
+.version:has(input:focus-visible) { outline: 2px solid var(--teal-700); outline-offset: 2px; }
+.version-top { display: flex; justify-content: space-between; gap: var(--s3); align-items: baseline; }
+.version b { font-weight: 600; }
+.version p { font-size: var(--fs-md); color: var(--ink-500); margin-top: 2px; line-height: 1.55; }
+.version .btn { margin-top: var(--s3); }
+.version--free { border-color: var(--teal-100); background: var(--teal-50); }
+.version.is-current .btn { display: none; }
+.version.is-current .have { display: inline-flex; margin-top: var(--s3); }
+.have { display: none; align-items: center; gap: 6px; color: var(--ok-fg); font-weight: 600; font-size: var(--fs-base); min-height: 44px; }
+.have svg { width: 18px; height: 18px; }
+
+/* ---------- 详情页 ---------- */
+.orig-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: var(--s7); align-items: start; }
+.orig-cover { border: 1px solid var(--line-strong); border-radius: 2px; overflow: hidden; }
+.prose p + p { margin-top: 20px; }
+.prose h3 { font-size: var(--fs-lg); margin: var(--s5) 0 var(--s2); }
+.prose ul { list-style: disc; padding-left: 1.2em; }
+.prose li + li { margin-top: 4px; }
+/* 声明与致谢：全站唯一用楷体的地方。像书的后记，呼应书法字标，不承担信息检索 */
+.declare {
+  font-family: var(--font-kai); font-size: var(--fs-base); line-height: 1.9; color: var(--ink-500);
+  border-left: 2px solid var(--line-strong); padding-left: var(--s3); margin-top: var(--s5);
+}
+.log { font-size: var(--fs-base); }
+.log li { display: grid; grid-template-columns: 108px 64px 1fr; gap: var(--s3); padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+.log li:last-child { border-bottom: 0; }
+.log b { font-weight: 600; color: var(--teal-700); font-variant-numeric: tabular-nums; }
+
+/* ---------- 表单 ---------- */
+.field { display: grid; gap: 6px; margin-bottom: var(--s4); }
+.field label { font-size: var(--fs-md); color: var(--ink-700); font-weight: 500; }
+.field input, .field select {
+  height: 44px; border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 0 var(--s3);
+  font: inherit; font-size: var(--fs-base); background: var(--paper); color: var(--ink-900); width: 100%;
+}
+.field input:focus, .field select:focus { border-color: var(--teal-600); box-shadow: 0 0 0 3px var(--teal-100); outline: none; }
+.field .check { height: auto; line-height: 1.6; }
+.field .check input { width: 16px; height: 16px; flex: none; margin-top: 4px; }
+.field .hint { font-size: var(--fs-sm); color: var(--ink-500); }
+.summary dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: var(--s2) var(--s4); font-size: var(--fs-base); }
+.summary dt { color: var(--ink-500); }
+.summary dd { margin: 0; text-align: right; font-weight: 500; }
+.summary .total { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; border-top: 1px solid var(--line-strong); padding-top: var(--s3); margin-top: var(--s2); font-weight: 600; }
+.summary .total dt { color: var(--ink-900); }
+.summary .total dd { font-size: var(--fs-2xl); font-variant-numeric: tabular-nums; }
+
+/* ---------- 结果页 ---------- */
+.result-page { max-width: 560px; margin: 0 auto; padding: var(--s8) 0 var(--s7); text-align: center; }
+.result-ic { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; margin: 0 auto var(--s5); background: var(--teal-50); color: var(--teal-700); }
+.result-ic svg { width: 32px; height: 32px; }
+.result-ic--warn { background: var(--warn-bg); color: var(--warn-fg); }
+.result-ic--err { background: var(--err-bg); color: var(--err-fg); }
+.result-ic--info { background: var(--info-bg); color: var(--info-fg); }
+.result-page h1 { font-size: var(--fs-2xl); margin-bottom: var(--s2); }
+.result-page > p { color: var(--ink-700); }
+.result-box { text-align: left; margin: var(--s6) 0 0; }
+.result-actions { display: grid; gap: var(--s2); margin-top: var(--s5); }
+
+/* ---------- 步骤（找回方式） ---------- */
+.steps { counter-reset: s; display: grid; gap: 0; }
+.step { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--s4); padding: var(--s5) 0; border-bottom: 1px solid var(--line); counter-increment: s; }
+.step:last-child { border-bottom: 0; }
+.step::before { content: counter(s); font-size: var(--fs-3xl); line-height: 1; color: var(--teal-600); }
+.step h2 { font-size: var(--fs-xl); margin-bottom: var(--s2); }
+.step p { color: var(--ink-700); font-size: var(--fs-base); }
+.step form { margin-top: var(--s4); max-width: 560px; }
+.step .btn { margin-top: var(--s2); }
+
+/* ---------- 粘性操作条（手机） ---------- */
+.stickybar, .tabbar { display: none; }
+
+/* ---------- 页脚 ---------- */
+.footer { position: relative; overflow: hidden; background: var(--paper-2); border-top: 1px solid var(--line); margin-top: var(--s7); }
+/* 页脚的潮纹落在右下角、底边与页面底边重合，浪形完整；左侧渐隐，不压住品牌说明 */
+.footer .tide {
+  position: absolute; right: 0; bottom: 0; width: 42%; max-width: 660px; aspect-ratio: 1201 / 540;
+  background: url("/_site/assets/brand/tide.svg") right bottom / 100% 100% no-repeat;
+  opacity: .26;
+  -webkit-mask-image: linear-gradient(90deg, transparent 8%, rgba(0, 0, 0, .6) 34%, #000 56%);
+  mask-image: linear-gradient(90deg, transparent 8%, rgba(0, 0, 0, .6) 34%, #000 56%);
+  pointer-events: none;
+}
+.footer .wrap { position: relative; padding-top: var(--s7); padding-bottom: var(--s5); }
+.footer-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: var(--s6); }
+/* 每一栏顶上一条细线，像版权页的栏头；品牌栏没有标题，靠字标本身立住 */
+.footer-grid > div { border-top: 1px solid var(--line-strong); padding-top: var(--s4); }
+.footer-brand img { height: 68px; width: auto; margin-bottom: var(--s3); }
+.footer-brand p { font-size: var(--fs-base); color: var(--ink-700); max-width: 26em; line-height: 1.85; }
+.footer h4 { font-size: var(--fs-md); color: var(--ink-700); letter-spacing: .16em; margin-bottom: var(--s3); }
+.footer li { font-size: var(--fs-base); padding: 5px 0; line-height: 1.6; }
+.footer li a { color: var(--ink-900); }
+.footer li a:hover { color: var(--teal-700); }
+.footer-bottom { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); justify-content: space-between; margin-top: var(--s7); padding-top: var(--s4); border-top: 1px solid var(--line); font-size: var(--fs-sm); color: var(--ink-500); }
+.footer-bottom .latin { font-style: italic; color: var(--teal-700); letter-spacing: .01em; }
+
+/* ---------- 状态总览（评审用） ---------- */
+.gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s5); }
+.gallery figure { margin: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--paper); }
+.gallery figcaption { font-size: var(--fs-sm); color: var(--ink-500); padding: var(--s2) var(--s4); background: var(--paper-2); border-bottom: 1px solid var(--line); }
+.gallery .body { padding: var(--s4); display: grid; gap: var(--s3); }
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 1023px) {
+  .cols, .orig-grid { grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
+  .aside { position: static; }
+  /* 窄屏下主栏展开，侧栏可按需要上移：试卷详情把「如何获取」放到预览之前，原创详情放在简介之后 */
+  /* align-items 必须改成 stretch：grid 下的 start 在纵向 flex 里会让子项按内容宽度撑开，
+     文件表的 620px 最小宽度因此把整页撑出横向滚动条 */
+  .cols { display: flex; flex-direction: column; align-items: stretch; }
+  .cols > div:first-child { display: contents; }
+  #paper-detail .cols > .aside { order: -1; }
+  #paper-detail .aside > .panel:not(.get-panel) { display: none; }
+  #original-detail .cols > div:first-child > section:nth-child(1) { order: 1; }
+  #original-detail .cols > .aside { order: 2; }
+  #original-detail .cols > div:first-child > section:nth-child(n+2) { order: 3; }
+  .orig-cover { max-width: 300px; }
+  .table-wrap .table { min-width: 620px; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* 两列时每行第一张不加分栏线 */
+  .card:nth-child(odd) { padding-left: 0; border-left: 0; }
+  .footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 899px) {
+  :root { --header-h: 56px; }
+  .wrap { padding: 0 var(--s4); }
+  .nav, .header-actions { display: none; }
+  .brand { flex: 1; }
+  .brand img { height: 36px; }
+  .menu-btn { display: inline-grid; }
+  .mobile-nav { display: none; position: fixed; top: var(--header-h); left: 0; right: 0; bottom: 0; z-index: 29; background: var(--paper); padding: var(--s5) var(--s4) calc(var(--tabbar-h) + var(--s5)); overflow: auto; }
+  .mobile-nav.is-open { display: block; }
+  .mobile-nav a { display: block; padding: var(--s3) 0; font-size: var(--fs-xl); color: var(--ink-900); border-bottom: 1px solid var(--line); }
+  .mobile-nav h4 { font-size: var(--fs-md); color: var(--ink-500); font-weight: 500; margin: var(--s5) 0 var(--s2); }
+  .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 28; background: rgba(255, 255, 255, .98); border-top: 1px solid var(--line); height: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); }
+  .tabbar a { display: grid; justify-items: center; align-content: center; gap: 2px; font-size: var(--fs-xs); color: var(--ink-500); line-height: 1.3; }
+  .tabbar a svg { width: 22px; height: 22px; }
+  .tabbar a[aria-current="page"] { color: var(--teal-700); font-weight: 600; }
+  body.has-tabbar { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
+  body.has-tabbar.has-sticky { padding-bottom: calc(var(--tabbar-h) * 2 + env(safe-area-inset-bottom)); }
+  .has-sticky .stickybar {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2); position: fixed; left: 0; right: 0;
+    bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); z-index: 28; background: var(--paper);
+    border-top: 1px solid var(--line); padding: var(--s2) var(--s4); height: var(--tabbar-h);
+  }
+  .has-sticky .stickybar .btn { min-height: 40px; }
+  .hero .wrap { padding-top: var(--s6); padding-bottom: var(--s7); }
+  .eyebrow { letter-spacing: .08em; }
+  .hero h1 { font-size: 34px; }
+  .lead { font-size: var(--fs-lg); }
+  /* 手机：潮纹缩到右下角，浪峰顶在搜索框下方，不压引导文字 */
+  /* 手机：潮纹缩到右下角。快捷词改成透明文字后，浪峰会从字后面透出来，
+     所以再叠一层自上而下的渐隐——线条在靠近文字的高度淡出，浪形本身不被裁切。 */
+  .hero .tide {
+    width: 112%; max-width: none; opacity: .46;
+    -webkit-mask-image: linear-gradient(90deg, transparent 18%, rgba(0, 0, 0, .5) 40%, #000 60%),
+                        linear-gradient(180deg, transparent 34%, #000 82%);
+    mask-image: linear-gradient(90deg, transparent 18%, rgba(0, 0, 0, .5) 40%, #000 60%),
+                linear-gradient(180deg, transparent 34%, #000 82%);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+  .footer .tide { width: 128%; max-width: none; opacity: .22; }
+  .search .btn { padding: 0 var(--s4); }
+  /* 手机上把分隔线的间距收紧一档，让四个快捷词排进一行 */
+  .chip:not(:last-child)::after { margin: 0 var(--s2); }
+  .sec { padding: var(--s6) 0 var(--s5); }
+  .sec-head { flex-wrap: wrap; gap: var(--s2) var(--s3); }
+  .sec-desc { flex-basis: 100%; order: 3; }
+  .rows-head { display: none; }
+  .row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--s1) var(--s3); padding: var(--s4) 0; }
+  .row-date { grid-column: 1 / 2; grid-row: 1; font-size: var(--fs-md); display: flex; gap: var(--s2); align-items: baseline; color: var(--ink-500); }
+  .row > span:nth-child(2) { grid-column: 1 / -1; }
+  .row-date small { display: inline; }
+  .row-title { grid-column: 1 / -1; font-size: var(--fs-lg); }
+  .row-get { grid-row: 1; grid-column: 2; align-self: center; }
+  .row-pub { display: none; }
+  .cards, .index { grid-template-columns: minmax(0, 1fr); }
+  .cards { gap: 0; }
+  /* 单列时列间细线改成行间细线 */
+  .card, .card:first-child { grid-template-columns: 120px minmax(0, 1fr); padding: var(--s4) 0 0; border-left: 0; border-top: 1px solid var(--line); }
+  .card:first-child { padding-top: 0; border-top: 0; }
+  .feed li { grid-template-columns: minmax(0, 1fr) auto; }
+  .feed time { grid-column: 1 / -1; order: 2; }
+  .toolbar { align-items: stretch; }
+  .toolbar .search { flex-basis: 100%; }
+  .toolbar .search input { height: 44px; }
+  .toolbar .search .btn { min-height: 44px; }
+  .seg { overflow-x: auto; max-width: 100%; }
+  .detail-head h1 { font-size: var(--fs-2xl); }
+  .meta { gap: var(--s2) var(--s4); }
+  .table-wrap { overflow-x: auto; margin: 0 calc(-1 * var(--s4)); padding: 0 var(--s4); }
+  .table-wrap::after { content: "← 可左右滑动 →"; display: block; font-size: var(--fs-xs); color: var(--ink-500); padding: 4px var(--s4) 0; }
+  .orig-cover { max-width: 200px; }
+  .preview { grid-auto-columns: 148px; }
+  .result-page { padding-top: var(--s6); }
+  .step { grid-template-columns: 36px minmax(0, 1fr); gap: var(--s3); }
+  .footer-grid { grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
+  .footer { margin-top: var(--s6); }
+  .gallery { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+@media print {
+  .header, .footer, .tabbar, .stickybar, .pt-bar, .aside { display: none !important; }
+}
+
+/* ---------- 原型总览页 ---------- */
+.ov { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s5); padding: var(--s6) 0; }
+.ov-card { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s4); display: grid; gap: var(--s3); }
+.ov-card h2 { font-size: var(--fs-lg); }
+.ov-card p { font-size: var(--fs-md); color: var(--ink-500); }
+.ov-shots { display: grid; grid-template-columns: minmax(0, 262px) 150px; gap: var(--s3); align-items: start; }
+.ov-shot { overflow: hidden; border: 1px solid var(--line-strong); border-radius: 2px; background: #fff; }
+.ov-shot.d { height: 164px; }
+.ov-shot.m { height: 326px; }
+.ov-shot iframe { display: block; border: 0; width: 1280px; height: 800px; transform: scale(.2047); transform-origin: 0 0; pointer-events: none; }
+.ov-shot.m iframe { width: 390px; height: 844px; transform: scale(.3846); }
+@media (max-width: 899px) { .ov { grid-template-columns: minmax(0, 1fr); } }

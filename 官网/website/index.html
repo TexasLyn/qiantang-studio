@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>钱塘化韵 · 浙江高中化学试卷与原创资料</title>
+<meta name="description" content="钱塘化韵官方网站设计原型：首页">
+<link rel="icon" href="/_site/assets/brand/logo-mark@2x.png">
+<link rel="preload" href="/_site/assets/fonts/song-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/_site/assets/fonts/fonts.css">
+<link rel="stylesheet" href="/_site/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+<main id="main">
+
+  <section class="hero">
+    <div class="tide" aria-hidden="true"></div>
+    <div class="wrap">
+      <p class="eyebrow"><span class="latin">QIANTANG CHEM</span>　高中化学教学与备考资料</p>
+      <h1>浙江高中化学<br>试卷与原创资料</h1>
+      <p class="lead">近两届试卷按考试时间整理，原创专题持续更新。排版稿与原创免费版可直接下载，全部免费资料无需登录。</p>
+      <form class="search" action="papers.html" role="search">
+        <label class="sr-only" for="home-q">搜索试卷</label>
+        <input id="home-q" name="q" type="search" placeholder="搜索试卷或考期，如：选考" autocomplete="off">
+        <button class="btn btn--primary" type="submit"><span class="ic" data-ic="search"></span>搜索</button>
+      </form>
+      <div class="chips">
+        <span>常用</span>
+        <a class="chip" href="papers.html?q=选考">选考</a>
+        <a class="chip" href="papers.html?q=县域模拟">县域模拟</a>
+        <a class="chip" href="papers.html?q=强基">强基联盟</a>
+        <a class="chip" href="papers.html">含答案的试卷</a>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap">
+
+    <section class="sec">
+      <div class="sec-head">
+        <span class="sec-num">01</span>
+        <h2 class="sec-title">最新试卷</h2>
+        <span class="sec-desc">按考试时间倒序；是否含答案、怎么获取，一眼可见</span>
+        <a class="sec-more" href="papers.html">全部试卷 →</a>
+      </div>
+      <div class="cols">
+        <div id="home-latest"></div>
+        <aside class="aside">
+          <div class="panel">
+            <h3>QQ 交流群</h3>
+            <div class="group">
+              <span class="group-ic"><span class="ic" data-ic="chat"></span></span>
+              <div><b>教师群</b><span class="num">994819682</span></div>
+              <button class="btn btn--ghost btn--sm" type="button" data-copy="994819682">复制</button>
+            </div>
+            <div class="group">
+              <span class="group-ic group-ic--student"><span class="ic" data-ic="chat"></span></span>
+              <div><b>学生群</b><span class="num">651602631</span></div>
+              <button class="btn btn--ghost btn--sm" type="button" data-copy="651602631">复制</button>
+            </div>
+            <p class="group-note">群号来自公众号推文。新试卷会第一时间发到群文件。</p>
+          </div>
+          <div class="panel panel-quiet">
+            <h3>资料怎么获取</h3>
+            <ul class="get-list">
+              <li><span class="ic" data-ic="download"></span><span>排版稿、原创免费版：官网直接下载，不用登录</span></li>
+              <li><span class="ic" data-ic="chat"></span><span>第三方试卷原件：到 QQ 群文件获取</span></li>
+              <li><span class="ic" data-ic="lock"></span><span>原创精编版：前往平台购买，买后随时重新下载</span></li>
+            </ul>
+            <a class="btn btn--quiet" href="about.html#get">详细了解</a>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="sec">
+      <div class="sec-head">
+        <span class="sec-num">02</span>
+        <h2 class="sec-title"><img class="seal-mark" src="/_site/assets/brand/seal@2x.png" alt="">原创精品</h2>
+        <span class="sec-desc">团队自编的讲义与专题；普通原创免费，高投入版本可单份购买</span>
+        <a class="sec-more" href="originals.html">全部原创 →</a>
+      </div>
+      <div class="cards" id="home-cards"></div>
+    </section>
+
+    <section class="sec">
+      <div class="sec-head">
+        <span class="sec-num">03</span>
+        <h2 class="sec-title">快速查找</h2>
+        <span class="sec-desc">只保留最常用的三个入口</span>
+        <a class="sec-more" href="papers.html?all=1">往届归档 →</a>
+      </div>
+      <div class="index">
+        <div>
+          <h3>按届别</h3>
+          <div class="index-big">
+            <a href="papers.html">2027<small>届 · 在读高三</small></a>
+            <a href="papers.html">2026<small>届 · 刚毕业</small></a>
+          </div>
+        </div>
+        <div>
+          <h3>按考期</h3>
+          <ul class="linklist">
+            <li><a href="papers.html?q=选考">1 月选考</a><span>首考</span></li>
+            <li><a href="papers.html?q=选考">6 月选考</a><span>高考</span></li>
+            <li><a href="papers.html?q=县域模拟">12 月县域模拟</a><span>高三</span></li>
+          </ul>
+        </div>
+        <div>
+          <h3>按关键词</h3>
+          <div class="chips" style="margin-top:0">
+            <a class="chip" href="papers.html?q=模拟">模拟卷</a>
+            <a class="chip" href="papers.html?q=联考">联考</a>
+            <a class="chip" href="papers.html">含答案</a>
+            <a class="chip" href="papers.html">排版稿</a>
+            <a class="chip" href="originals.html">原创专题</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec">
+      <div class="sec-head">
+        <span class="sec-num">04</span>
+        <h2 class="sec-title">公众号动态</h2>
+        <span class="sec-desc">只列文章链接，不复制正文；链接需在微信内打开</span>
+        <a class="sec-more" href="about.html#mp">关注公众号 →</a>
+      </div>
+      <ul class="feed" id="home-feed"></ul>
+    </section>
+
+  </div>
+</main>
+<script src="/_site/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>确认订单 · 钱塘化韵</title>
+<link rel="icon" href="/_site/assets/brand/logo-mark@2x.png">
+<link rel="preload" href="/_site/assets/fonts/song-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/_site/assets/fonts/fonts.css">
+<link rel="stylesheet" href="/_site/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+<main id="main" class="wrap">
+  <div class="page-head">
+    <div class="crumb"><a href="originals.html">原创资料</a><span>/</span><a href="original.html?id=bianjiaoliao">浙江化学必修一边角料</a><span>/</span><span>购买</span></div>
+    <h1>确认订单</h1>
+    <p class="lead">选择版本、留下找回用的邮箱，然后前往平台收银台付款。本站不接触你的支付信息。</p>
+  </div>
+
+  <div class="cols" style="padding:var(--s6) 0">
+    <div>
+      <section class="detail-sec" style="padding-top:0;border:0">
+        <h2>选择版本 <span>只能选一个</span></h2>
+        <div class="versions">
+          <label class="version version--free">
+            <input type="radio" name="ver" value="free" form="order">
+            <span class="version-top"><b>带水印 PDF 阅读版</b><span class="price">免费</span></span>
+            <p>PDF · 8 页 · 带公众号水印，可直接打印。选这个不需要付款。</p>
+          </label>
+          <label class="version">
+            <input type="radio" name="ver" value="pdf" form="order">
+            <span class="version-top"><b>无水印 PDF</b><span class="price">¥9.9 <small>示例</small></span></span>
+            <p>清晰无水印，适合投影与校内分发。</p>
+          </label>
+          <label class="version">
+            <input type="radio" name="ver" value="bundle" form="order" checked>
+            <span class="version-top"><b>无水印 PDF + Word 可编辑版</b><span class="price">¥14.9 <small>示例</small></span></span>
+            <p>两个版本都包含，之后可分开下载；后续修订免费。</p>
+          </label>
+        </div>
+      </section>
+
+      <section class="detail-sec">
+        <h2>找回方式 <span>选填，但强烈建议填写</span></h2>
+        <form id="order" style="max-width:560px">
+          <div class="field">
+            <label for="mail">邮箱</label>
+            <input id="mail" name="mail" type="email" autocomplete="email" placeholder="用于换设备后找回已购资料">
+            <span class="hint">只用于发送领取链接，不做营销。不填也可以凭订单号找回。</span>
+          </div>
+          <div class="field">
+            <label class="check" style="height:auto;font-weight:400"><input type="checkbox" checked> 我已阅读《购买说明》：资料为虚拟商品，发货后可在「已购资料」不限次重新下载。</label>
+          </div>
+        </form>
+      </section>
+      <p class="pt-note">本页展示的是「站内下单、平台收银台付款」形态（A01 方案 2）。成交与售后仍由第三方支付平台承担。</p>
+    </div>
+
+    <aside class="aside">
+      <div class="panel">
+        <h3>订单摘要</h3>
+        <dl class="summary">
+          <dt>资料</dt><dd>浙江化学必修一边角料</dd>
+          <dt>版本</dt><dd>无水印 PDF + Word</dd>
+          <dt>服务费</dt><dd>已含在价格内</dd>
+          <div class="total"><dt>应付</dt><dd>¥14.9</dd></div>
+        </dl>
+        <a class="btn btn--primary btn--block btn--lg" href="order-result.html?state=pending" style="margin-top:var(--s4)"><span class="ic" data-ic="lock"></span>去支付</a>
+        <p class="pt-note small" style="margin-top:var(--s3)">跳转到平台收银台，可用微信支付或支付宝。付款后会自动回到本站查看结果。</p>
+      </div>
+      <div class="panel panel-quiet">
+        <h3 style="font-size:var(--fs-lg)">买错了怎么办</h3>
+        <p class="small muted">页面上的「版本」写明了文件格式与页数。付款前请确认；付款后如有问题，带上订单号在公众号联系我们。</p>
+      </div>
+    </aside>
+  </div>
+  <div class="stickybar"><a class="btn btn--primary btn--block" href="order-result.html?state=pending"><span class="ic" data-ic="lock"></span>去支付 ¥14.9</a></div>
+</main>
+<script src="/_site/app.js"></script>
+</body>
+</html>

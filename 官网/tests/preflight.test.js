@@ -156,6 +156,26 @@ test('链接、口令冲突、示例链接与简析空缺', () => {
   noLink.blocks[1].items.push({ name: '讲义.pdf', url: 'https://pan.example/s/1' })
   assert.ok(!codes(inspectDraft(noLink)).includes('link-missing'))
 })
+test('多下载链接：normalize 后逐条检查协议、账号、示例与提取码冲突', () => {
+  const doc = { meta: { title: '多链接' }, exam: false,
+    link: 'https://pan.example/s/main', code: 'main',
+    links: [
+      { name: '主链接', url: 'https://pan.example/s/main', code: 'main' },
+      { name: 'HTTP', url: 'http://pan.example/s/http', code: 'http' },
+      { name: '账号', url: 'https://user:pass@pan.example/s/account', code: 'acct' },
+      { name: '示例', url: 'https://example.com/s/demo', code: 'demo' },
+      { name: '冲突', url: 'https://pan.example/s/conflict?pwd=urlcode', code: 'fieldcode' }
+    ], blocks: [B('p', { type: 'p', text: '正文' })] }
+  const r = inspectDraft(doc)
+  const protocol = r.filter(x => x.code === 'link-protocol')
+  assert.deepEqual(protocol.map(x => x.target), ['links.1', 'links.2'])
+  assert.ok(protocol.every(x => x.severity === 'warn'))
+  const example = r.filter(x => x.code === 'link-example')
+  assert.deepEqual(example.map(x => x.target), ['links.3'])
+  const conflict = r.filter(x => x.code === 'code-conflict')
+  assert.deepEqual(conflict.map(x => x.target), ['links.4'])
+  assert.ok(conflict[0].message.includes('urlcode') && conflict[0].message.includes('fieldcode'))
+})
 test('新模板空卡不误计数，空表空白列表不算内容', () => {
   const tpl = { exam: true, meta: { title: '新试卷' }, link: '', pdfs: [], blocks: [
     B('hd', { type: 'header', text: '试卷分享' }),

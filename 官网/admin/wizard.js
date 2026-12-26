@@ -1,4 +1,5 @@
 import {fresh, parseLink, request} from './model.js';
+import {uploadBatch, makeLinkRecord, syncPrimary} from './netdisk.js';
 import {config, analyze, currentModel} from './ai.js';
 import {ingest} from './import.js';
 
@@ -30,7 +31,9 @@ export function wizard(api, {modal, on, closeDialog, busy, settings, review}, pr
       </label>
       <div class="row"><small>${esc(ai.text)}</small><button type="button" data-a="wizard-settings">AI 设置</button></div>
       ${ai.ok?'<label><input id="wz-ai" type="checkbox"> 发送试题'+(config.vision?'文字与图片':'文字')+'，生成简析供审阅</label>':''}
-      ${lz?'<label><input id="wz-lz" type="checkbox"> 将选中的单份 PDF 发往蓝奏云，自动获取链接</label>':'<p>未配置蓝奏云自动上传，可先粘贴已有链接。</p>'}
+      ${lz?'<label><input id="wz-lz" type="checkbox"> 将生成的 PDF 原件发往蓝奏云，自动获取链接</label>'+
+        '<div id="wz-lz-opts" hidden><label>打包方式<select id="wz-lz-mode"><option value="combine">合并成一个分享（最多 5 个文件）</option><option value="separate">每个文件单独一个分享</option></select></label>'+
+        '<label>附加文件（任意类型，可选，随网盘一起上传）<input id="wz-extra" type="file" multiple></label></div>':'<p>未配置蓝奏云自动上传，可先粘贴已有链接。</p>'}
       <p>生成独立草稿。不会自动上架或发送到微信。</p>
       <div class="actions">
         <button type="button" class="primary" data-a="wizard-go">开始成稿</button>
@@ -53,11 +56,17 @@ export function wizard(api, {modal, on, closeDialog, busy, settings, review}, pr
     closeDialog();
   });
 
+  const lzBox = document.querySelector('#wz-lz');
+  const lzOpts = document.querySelector('#wz-lz-opts');
+  if (lzBox && lzOpts) lzBox.onchange = () => { lzOpts.hidden = !lzBox.checked; };
+
   on('wizard-go', async () => {
     const files = Array.from(($('#wz-files') && $('#wz-files').files) || []);
     const linkText = (($('#wz-link') && $('#wz-link').value) || '').trim();
     const useAi = !!($('#wz-ai') && $('#wz-ai').checked);
     const useLz = !!($('#wz-lz') && $('#wz-lz').checked);
+    const lzMode = ($('#wz-lz-mode') && $('#wz-lz-mode').value) === 'separate' ? 'separate' : 'combine';
+    const extras = Array.from(($('#wz-extra') && $('#wz-extra').files) || []);
 
 
     if (!files.length) throw new Error('请先选择文件');
@@ -67,8 +76,14 @@ export function wizard(api, {modal, on, closeDialog, busy, settings, review}, pr
     if(useLz){
       if(linkText)throw Error('请在粘贴已有链接和自动上传之间选一项');
       const pdfs=files.filter(f=>/[.]pdf$/i.test(f.name));
-      if(pdfs.length!==1)throw Error('自动上传仅限一份 PDF，多份文件请手动创建合并分享链接');
-      if(!confirm('确认将原件 '+pdfs[0].name+' 发给已配置的网盘服务？'))return;
+      if(!pdfs.length)throw Error('未找到可上传的 PDF 原件');
+      const planned=pdfs.length+extras.length;
+      if(!planned)throw Error('没有可上传的文件');
+      if(planned>20)throw Error('单次最多上传 20 个文件，请减少附加文件');
+      if(lzMode==='combine'&&planned>5)throw Error('合并分享最多放 5 个文件，请少选一些或改为每个文件单独分享');
+      const tooBig=extras.find(f=>f.size>20*1024*1024);
+      if(tooBig)throw Error('附加文件超出蓝奏云单文件上限 20MB：'+tooBig.name);
+      if(!confirm('确认将 '+planned+' 个文件发给已配置的网盘服务？'))return;
     }
     const parsed = linkText ? parseLink(linkText) : null;
 
@@ -96,10 +111,12 @@ export function wizard(api, {modal, on, closeDialog, busy, settings, review}, pr
           if (aborted()) throw cancelErr();
           if (!doc.pdfs || !doc.pdfs.length) throw new Error('未生成可上传的 PDF');
           say('正在上传蓝奏网盘…');
-          const up = await request('/api/lanzou', 'POST', doc.pdfs[0], signal);
-          if (!up || !up.url) throw new Error('上传未返回链接');
-          doc.link = parseLink(up.url).link;
-          if (up.code) doc.code = up.code;
+          const items = doc.pdfs.map(p => ({ name: p.name, key: p.key }))
+            .concat(extras.map(file => ({ name: file.name, file })));
+          const created = (await uploadBatch({ mode: lzMode, code: 'auto', term: 0, items }, signal))
+            .map(l => makeLinkRecord(l, doc.meta && doc.meta.title));
+          doc.links = created;
+          syncPrimary(doc);
         }
         let result = null;
         if (useAi) {

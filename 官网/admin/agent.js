@@ -145,6 +145,7 @@ function summarizeResult(name, result) {
   if (name === 'duplicate_block') return '已复制组件';
   if (name === 'convert_block') return `已转为 ${result?.result?.targetType || '目标组件'}`;
   if (name === 'update_download_card') return result?.result?.cleared ? '已清空下载卡' : '已更新下载卡';
+  if (name === 'set_download_links') return result?.result?.links?.length ? `已写入 ${result.result.links.length} 个下载项` : '已清空全部下载项';
   if (name === 'discover_tools') return result?.activated?.length ? `动态挂载 ${result.activated.length} 个工具` : `发现 ${result?.matched?.length || 0} 个工具`;
   if (name === 'render_preview' || name === 'export_wechat_html') return (result?.images || 0) + ' 张图';
   return '已完成';

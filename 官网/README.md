@@ -38,6 +38,8 @@
 
 蓝奏云支持直接粘贴分享文本。本版未对接网盘账号，自动上传需要自建适配服务并配置 LANZOU_UPLOAD_URL 与 LANZOU_KEY。服务端以 POST multipart 上传，文件字段名 file，类型为 PDF，期望返回含 https 链接与可选提取码的 JSON，失败或超时返回 502。返回格式为 `{"url":"https://example.org/s/abc","code":"1234"}`。单个原件导入上限 80 MiB，适配服务另有限制。上传会把原件发给该服务，执行前有确认提示。
 
+随包附带 `lanzou-adapter.js`（蓝奏云优享版 www.ilanzou.com）。设置 `LANZOU_ADAPTER_KEY`（与工作台 `LANZOU_KEY` 相同），并在凭据文件（`LANZOU_CRED_FILE`，建议 600 权限）里填写 `appToken`（网页登录后 localStorage `disk-pc-vuex` 的 `common.appToken` 或 cookie `appToken`，可选 `uuid`），需要自动续期时再填 `loginName`（手机号）和 `loginPwd`（密码）；也可用环境变量 `LANZOU_APP_TOKEN`、`LANZOU_LOGIN_NAME`、`LANZOU_LOGIN_PWD`。运行 `node lanzou-adapter.js`，仅监听 `127.0.0.1:8266`（可用 `LANZOU_ADAPTER_PORT` 修改），`GET /healthz` 探活、`GET /status` 检查登录态（失效时会用凭据文件里的手机号密码自动登录并把新 appToken 写回凭据文件）、`POST /upload` 上传。再把工作台环境变量设为 `LANZOU_UPLOAD_URL=http://127.0.0.1:8266/upload`、`LANZOU_KEY=同一个密钥`。适配服务走蓝奏云优享版网页端接口（非官方开放接口），没有登录态或账号密码时上传返回 502 并提示更新凭据；默认永久有效并随机生成 4 位提取码（`LANZOU_SHARE_TERM` 天数、`LANZOU_SHARE_CODE=auto|none|四位码` 可调），免费账号单文件上限 20MB。
+
 微信图片上传需配置 WECHAT_ACCESS_TOKEN，仅能把正文图片上传到微信图床换取图片地址，不代替公众号排版和发布。复制正文后仍需到微信后台粘贴、预览和群发。令牌过期需手动更换。
 
 ## 上架风险

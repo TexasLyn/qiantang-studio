@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>已购资料 · 钱塘化韵</title>
+<link rel="icon" href="/_site/assets/brand/logo-mark@2x.png">
+<link rel="preload" href="/_site/assets/fonts/song-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/_site/assets/fonts/fonts.css">
+<link rel="stylesheet" href="/_site/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+<main id="main" class="wrap">
+  <div class="page-head" style="border:0;padding-bottom:0">
+    <div class="crumb"><a href="index.html">首页</a><span>/</span><span>已购资料</span></div>
+    <h1>我的已购资料</h1>
+    <p class="lead" style="max-width:38em">本站没有账号，也不用注册。选一种方式就能找回买过的资料，不限次数、不限时间。</p>
+  </div>
+
+  <div class="cols" style="padding-top:var(--s4)">
+    <div class="steps" id="library">
+      <section class="step">
+        <div>
+          <h2>用领取链接打开 <span class="tag tag--teal">最省事</span></h2>
+          <p>购买成功时页面显示过一条链接。找到它并打开，就能直接下载最新版。</p>
+          <form id="link-form" style="max-width:560px">
+            <div class="field"><label for="link">粘贴领取链接</label><input id="link" type="url" placeholder="https://qthy.example/r/……"></div>
+            <a class="btn btn--primary" href="redeem.html">打开领取页</a>
+          </form>
+        </div>
+      </section>
+
+      <section class="step">
+        <div>
+          <h2>回到购买平台</h2>
+          <p>成交记录保存在购买平台。登录后进入「我的订单」，随时可以重新查看或下载。</p>
+          <div class="inline" style="margin-top:var(--s3)"><a class="btn btn--ghost" href="#platform"><span class="ic" data-ic="external"></span>前往平台「我的订单」</a></div>
+        </div>
+      </section>
+
+      <section class="step">
+        <div>
+          <h2>用订单号找回</h2>
+          <p>链接找不到、平台账号也登不上时使用。需要订单号和购买时填写的邮箱，两者都对上才会显示资料。</p>
+          <form id="find-form" style="max-width:560px">
+            <div class="field"><label for="oid">订单号</label><input id="oid" type="text" autocomplete="off" placeholder="在支付记录或平台订单里可以找到"></div>
+            <div class="field"><label for="omail">购买时填写的邮箱</label><input id="omail" type="email" autocomplete="off" placeholder="name@example.com"></div>
+            <div class="inline"><button class="btn btn--primary" type="submit">查找我的资料</button><button class="btn btn--quiet" type="button" data-fill>演示：填入示例订单</button></div>
+          </form>
+          <div id="found" class="stack" style="margin-top:var(--s5)" hidden></div>
+        </div>
+      </section>
+
+      <section class="step">
+        <div>
+          <h2>都没成功</h2>
+          <p>带上付款时间、金额和付款昵称，在公众号后台留言。我们人工核对后会重新发一条领取链接。</p>
+          <div class="inline" style="margin-top:var(--s3)"><a class="btn btn--ghost" href="about.html#mp"><span class="ic" data-ic="article"></span>联系公众号</a></div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="aside">
+      <div class="panel panel-quiet">
+        <h3 style="font-size:var(--fs-lg)">为什么要「找回」而不是「登录」</h3>
+        <p class="small muted">钱塘化韵是个人运营的订阅号，无法接入微信登录；让老师再注册一个账号也太麻烦。所以已购资料靠<strong>你手里的凭证</strong>（链接、平台订单、订单号）来找回，任何一种都长期有效。</p>
+      </div>
+    </aside>
+  </div>
+</main>
+<script src="/_site/app.js"></script>
+</body>
+</html>

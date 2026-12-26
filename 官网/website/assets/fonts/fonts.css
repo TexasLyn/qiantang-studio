@@ -1,0 +1,24 @@
+/* 钱塘化韵 · 字体（由 02_设计/工具/build_fonts.py 生成，请勿手改） */
+/* 思源宋体 / 霞鹜文楷 / Source Serif 4 / Inter —— 全部 SIL OFL 1.1 */
+
+/* 替身：思源宋体未就绪时用系统宋体顶一下，并把行框度量对齐到思源宋体
+   （hhea 1151 / -286，upm 1000），这样 swap 换字体时不会跳行。
+   font-weight 覆盖全区间 + 上层 font-synthesis:none，避免合成粗体。 */
+@font-face {
+  font-family: "QTH Song Fallback";
+  src: local("Songti SC Regular"), local("SongtiSC-Regular"), local("STSong"),
+       local("Noto Serif CJK SC"), local("Source Han Serif SC"),
+       local("SimSun"), local("宋体");
+  font-weight: 100 900;
+  ascent-override: 115.1%;
+  descent-override: 28.6%;
+  line-gap-override: 0%;
+}
+
+@font-face { font-family: "QTH Song"; src: url("song-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "QTH Kai"; src: url("kai-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "QTH Latin Serif"; src: url("serif-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "QTH Latin Serif"; src: url("serif-500.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "QTH Latin Serif"; src: url("serif-400i.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "QTH Latin Sans"; src: url("sans-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "QTH Latin Sans"; src: url("sans-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }

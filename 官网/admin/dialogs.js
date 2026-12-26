@@ -7,6 +7,7 @@ import {ingest,imageItem,restorePage} from './import.js'
 import {testAI,analyze,layout,config,discoverModels,probeAgent,rememberChoice,currentModel} from './ai.js'
 import {backup,build,bundle,copyRich,uploadImages} from './delivery.js'
 import {btn} from './view.js'
+import {openNetdisk} from './netdisk.js'
 
 const dialog=$('dialog'), area=$('#dialogBody')
 let task=null, epoch=0
@@ -122,43 +123,8 @@ function zoom(api,id){
     })
   })
 }
-function links(api,initial=api.doc){
-  const {doc,state}=api
-  modal('资料下载',`<label>蓝奏云分享链接或整段分享文本<textarea rows="3" id="share" placeholder="粘贴含 https:// 的分享文本">${esc(initial.link)}</textarea></label>
-  <label>提取码（可选）<input id="code" value="${esc(initial.code)}"></label><div id="qr"></div>`+
-    actions(main('setLink','保存下载卡')+btn('clearLink','移除链接'))+
-    '<hr><a href="https://www.ilanzou.com/" target="_blank" rel="noreferrer">打开蓝奏云 ↗</a>'+
-    (state.lanzou&&doc.pdfs.length?doc.pdfs.map(f=>btn('upload','上传并生成分享链接 · '+f.name,'upload','',f.key)).join(''):'<p>可手动上传后粘贴分享文本。自动上传需配置服务器适配接口并导入 PDF。</p>'))
-  const check=()=>{
-    const parsed=parseLink($('#share').value)
-    const qr=makeQRDataURL(parsed.link)
-    $('#qr').innerHTML=qr?`<img width="110" alt="下载二维码" src="${qr}"><a rel="noreferrer" target="_blank" href="${esc(parsed.link)}">打开核对 ↗</a>`:''
-    return parsed
-  }
-  $('#share').oninput=()=>{
-    try{$('#code').value=check().code;$('.error',area).textContent=''}catch(e){$('#qr').innerHTML='';error(e)}
-  }
-  check()
-  function save(link,code){
-    api.mutate(d=>{
-      d.link=link;d.code=code
-      const old=role(d,'download')
-      if(old){
-        old.hidden=false
-      }else if(link){
-        const idx=d.blocks.findIndex(b=>b.type==='footer')
-        d.blocks.splice(idx<0?d.blocks.length:idx,0,block('downloads',{role:'download'}))
-      }
-    },link?'已更新下载卡':'已移除链接')
-    closeDialog()
-  }
-  on('setLink',()=>save(check().link,$('#code').value.trim()))
-  on('clearLink',()=>save('',''))
-  on('upload',key=>{
-    const f=doc.pdfs.find(x=>x.key===key)
-    if(confirm('将原件 '+f.name+' 发给已配置的网盘服务并生成分享链接？'))
-      return busy('上传原件',(_,signal)=>request('/api/lanzou','POST',{key,name:f.name},signal),r=>links(api,{link:r.url,code:r.code}))
-  })
+function links(api){
+  return openNetdisk(api,{modal,area,error,closeDialog,dialog})
 }
 function oldDownloads(api){
   const b=api.selectedBlock()
@@ -387,10 +353,15 @@ function publish(api,out,hosted=''){
     '<p>ZIP 含原件、图片、文章和顺序清单。图文备份可重新导入，PDF 原件另存。</p><hr>'+
     `<h3>官网试卷库 · ${live?'已上架 v'+live:'未上架'}</h3>
     <p>上架后公开标题、摘要、下列全部 PDF 原件及网盘地址和提取码。调整图文页序不会更改 PDF。</p>
-    <ul>${doc.pdfs.map(f=>'<li>'+esc(f.name)+'</li>').join('')}${doc.link?'<li>'+esc(doc.link)+'</li>':''}</ul>`+
+    <ul>${doc.pdfs.map(f=>'<li>'+esc(f.name)+' '+btn('removePdf','移除原件','','quiet',f.key)+'</li>').join('')}${doc.link?'<li>'+esc(doc.link)+'</li>':''}</ul>`+
     (doc.pdfs.length||doc.link?'<label><input id="consent" type="checkbox"> 已核实分发授权和原件，确认公开</label>':'<p>添加 PDF 或分享链接后可上架。</p>')+
     actions(((doc.pdfs.length||doc.link)?btn('listPaper',live?'更新官网版本':'上架至官网'):'')+(live?btn('unlist','撤回上架','','danger'):'')+'<a target="_blank" href="/papers">打开试卷库 ↗</a>'))
   on('checks',()=>checks(api,()=>publish(api,out,hosted)))
+  on('removePdf',key=>{
+    if(!confirm('从下载原件中移除 PDF？已转图片会保留，可撤销。'))return
+    api.mutate(d=>{d.pdfs=d.pdfs.filter(f=>f.key!==key)},'已移除 PDF 原件，可撤销')
+    closeDialog()
+  })
   const report=s=>{
     const notice=$('.error',area)
     notice.textContent=s

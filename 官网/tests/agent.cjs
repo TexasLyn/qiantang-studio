@@ -114,7 +114,7 @@ require('./harness.cjs')(async({p,temp,pdf,assert,fs,shot})=>{
   if(n===1){const codes=(Array.isArray(out)?out:(out?.issues||out?.codes||[])).map(x=>x?.code??x);assert(codes.includes('number-gap'),'未检出 number-gap: '+JSON.stringify(out));assert(codes.includes('page-missing'),'未检出 page-missing: '+JSON.stringify(out));S5.codes=codes;return{tool:['export_wechat_html',{}]}}
   assert(out?.ready===true&&Number.isInteger(out.images),'export_wechat_html 返回异常: '+JSON.stringify(out));S5.exp=out;return{say:'已完成：预检发现题号间断和缺页，并已导出微信 HTML。'}}
  await say('请预检当前稿件并导出微信 HTML。',s5,'已完成：预检发现题号间断和缺页，并已导出微信 HTML。')
- assert(S5.exp.images>=8,'导出结果无图片');await a('agentDownload').waitFor()
+ assert(S5.exp.images>=8,'导出结果无图片');assert.match(S5.exp.manifest?.htmlHash||'',/^[a-f0-9]{64}$/,'导出缺少交付 manifest');await a('agentDownload').waitFor()
  const [dl]=await Promise.all([p.waitForEvent('download',{timeout:12000}),a('agentDownload').click()])
  await dl.saveAs(temp+'/agent-export.html');const html=fs.readFileSync(temp+'/agent-export.html','utf8')
  assert.match(html,/^<!DOCTYPE html>[\s\S]*?<meta charset="utf-8">/i)

@@ -209,3 +209,29 @@ test('局部采纳与局部撤销：审阅模式勾选合入，及事后单块�
   assert.equal(revertedA.blocks[1].text, '用户手工修改B');
   assert.equal(revertedA.meta.title, '新标题');
 });
+
+test('局部采纳重排：只应用勾选块移动，不带入未勾选块移动或字段改动', () => {
+  const ids = ['A', 'B', 'C', 'D'];
+  const blocks = ids.map(id => {
+    const b = structuredClone(globalThis.newBlock('p'));
+    b.id = id;
+    b.text = '原段' + id;
+    return b;
+  });
+  const [a] = blocks;
+  const base = { meta: { title: '旧标题', author: '钱塘化韵', digest: '' }, blocks, pdfs: [], link: 'https://pan.example/old', code: 'old' };
+  const staged = structuredClone(base);
+  staged.blocks = [staged.blocks[1], staged.blocks[0], staged.blocks[3], staged.blocks[2]];
+  staged.blocks[0].text = '未勾选改段B';
+  staged.blocks[1].text = '勾选改段A';
+  staged.meta.title = '新标题';
+  staged.link = 'https://pan.example/new';
+  staged.code = 'new';
+
+  const partial = mergeSelectedChanges(base, staged, [a.id, 'meta:title']);
+  assert.deepEqual(partial.blocks.map(x => x.id), ['B', 'A', 'C', 'D']);
+  assert.deepEqual(partial.blocks.map(x => x.text), ['原段B', '勾选改段A', '原段C', '原段D']);
+  assert.equal(partial.meta.title, '新标题');
+  assert.equal(partial.link, base.link);
+  assert.equal(partial.code, base.code);
+});

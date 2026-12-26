@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>试卷库 · 钱塘化韵</title>
+<link rel="icon" href="/_site/assets/brand/logo-mark@2x.png">
+<link rel="preload" href="/_site/assets/fonts/song-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/_site/assets/fonts/fonts.css">
+<link rel="stylesheet" href="/_site/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+<main id="main" class="wrap">
+  <div class="page-head">
+    <div class="crumb"><a href="index.html">首页</a><span>/</span><span>试卷库</span></div>
+    <h1>试卷库</h1>
+    <p class="lead">按考试时间倒序，默认显示最近两届。「考试时间」与「发布时间」分列；日期不详的标「待核」，不做推测。</p>
+  </div>
+
+  <form class="toolbar" role="search">
+    <div class="search">
+      <label class="sr-only" for="q">搜索试卷</label>
+      <input id="q" type="search" placeholder="搜索标题或考期，如：选考、2026.06" autocomplete="off">
+      <button class="btn btn--primary" type="submit"><span class="ic" data-ic="search"></span>搜索</button>
+    </div>
+    <div class="seg" role="group" aria-label="按届别筛选">
+      <button type="button" data-cohort="all" aria-pressed="true">全部</button>
+      <button type="button" data-cohort="2027" aria-pressed="false">2027 届</button>
+      <button type="button" data-cohort="2026" aria-pressed="false">2026 届</button>
+    </div>
+    <label class="check"><input id="ans" type="checkbox">只看含答案</label>
+    <label class="sr-only" for="ym">按考期筛选</label>
+    <select id="ym" class="select"></select>
+  </form>
+
+  <div class="result-line">
+    <span id="result-count"></span>
+    <span>「考试时间」取自试卷标注；「发布」为本站上架日期</span>
+  </div>
+  <div id="paper-list" style="padding-bottom:var(--s6)" aria-live="polite"></div>
+</main>
+<script src="/_site/app.js"></script>
+</body>
+</html>

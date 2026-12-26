@@ -2,13 +2,13 @@ import {getComponentSchema, validateProps, roles as ROLES} from './registry.js';
 import {markupToRich, richToMarkup, richToPlain, patchRichHtml, validateRichRuns, serializeRichRuns} from './richtext.js';
 const TEMPLATE_ROLES=new Set(Object.keys(ROLES));
 const DANGEROUS=new Set(['__proto__','constructor','prototype']);
-const COMMANDS=new Set(['insert_block','update_block','move_block','delete_block','duplicate_block','convert_block','convert_to_article','update_download_card','move_page','insert_image','update_meta','edit_text_range','set_rich_runs','batch_edit','local_edit']);
+const COMMANDS=new Set(['insert_block','update_block','move_block','delete_block','duplicate_block','convert_block','convert_to_article','update_download_card','set_download_links','move_page','insert_image','update_meta','edit_text_range','set_rich_runs','batch_edit','local_edit']);
 const CONVERTIBLE_TYPES=new Set(['p','h1','h2','callout','quote','preface','caption']);
 const META_KEYS=['title','author','digest'];
 const CONTENT_KEYS=new Set(['text','body','title','intro']);
 const RICH_KEYS=new Set(['text','body','title','intro','note','tip','cta','copyright']);
 const DOWNLOAD_ITEM_CONFIG=new Set(['id','qrMode','show','hidden']);
-const DEFAULT_RICH_FIELDS={p:'text',h1:'text',h2:'text',h3:'text',quote:'text',callout:'body',preface:'body',list:'items'};
+const DEFAULT_RICH_FIELDS={p:'text',h1:'text',h2:'text',h3:'text',quote:'body',callout:'body',preface:'body',list:'items'};
 
 function isPlainObject(v){
   if(v===null||typeof v!=='object'||Array.isArray(v))return false;
@@ -366,7 +366,10 @@ function setRichRuns(working,args){
   checkKeys(args,['id','field','itemIndex','runs'],['id','field','runs'],'set_rich_runs');
   const target=resolveRichTarget(working,args,'set_rich_runs');
   const clean=validateRichRuns(args.runs);
-  target.set(serializeRichRuns(clean));
+  const markup=richToMarkup(serializeRichRuns(clean));
+  const props=target.field==='items'?{items:[markup]}:{[target.field]:markup};
+  const valid=validateBlockProps(target.block.type,props);
+  target.set(target.field==='items'?valid.items[0]:valid[target.field]);
   return {
     id:target.block.id,
     field:target.field,
@@ -521,6 +524,8 @@ function updateDownloadCard(working,args){
   if(args.clear===true){
     working.link='';
     working.code='';
+    working.links=[];
+    const card=working.blocks.find(b=>b&&b.role==='download');if(card)card.hidden=true;
     return {cleared:true,link:'',code:''};
   }
   if(args.link===undefined&&args.code===undefined){
@@ -544,6 +549,10 @@ function updateDownloadCard(working,args){
     working.code=args.code.trim();
   }
   let card=working.blocks.find(b=>b&&b.role==='download');
+  if(Array.isArray(working.links)&&working.links.length){
+    if(!working.link)working.links=[]
+    else working.links=[{...working.links[0],url:working.link,code:working.code},...working.links.slice(1)]
+  }
   if(working.link){
     if(card){
       card.hidden=false;
@@ -553,8 +562,45 @@ function updateDownloadCard(working,args){
       const footerIdx=working.blocks.findIndex(b=>b&&b.type==='footer');
       working.blocks.splice(footerIdx<0?working.blocks.length:footerIdx,0,card);
     }
-  }
+  }else if(card)card.hidden=true;
   return {link:working.link||'',code:working.code||'',cardId:card?.id||''};
+}
+
+function setDownloadLinks(working,args){
+  checkKeys(args,['links'],['links'],'set_download_links')
+  if(!Array.isArray(args.links)||args.links.length>20)throw new Error('links 必须是最多 20 项的数组')
+  const links=args.links.map((raw,index)=>{
+    checkKeys(raw,['id','name','url','code','term','files','createdAt'],['name','url','files'],'下载项')
+    if(typeof raw.name!=='string'||raw.name.length>150)throw new Error('下载项名称无效')
+    if(typeof raw.url!=='string'||raw.url.length>2048)throw new Error('下载链接格式无效')
+    let url
+    try{url=new URL(raw.url)}catch{throw new Error('下载链接必须为完整 HTTPS 地址')}
+    if(url.protocol!=='https:'||url.username||url.password)throw new Error('下载链接必须为不含凭据的 HTTPS 地址')
+    const code=raw.code===undefined?'':raw.code
+    if(typeof code!=='string'||code.length>40||/<\/?[a-z!/][^>]*>/i.test(code))throw new Error('提取码无效')
+    const term=raw.term===undefined?0:raw.term
+    safeInt(term,'有效期');if(term<0||term>3650)throw new Error('有效期无效')
+    if(!Array.isArray(raw.files)||!raw.files.length||raw.files.length>20)throw new Error('下载项文件清单无效')
+    const files=raw.files.map(file=>{
+      checkKeys(file,['name','size','fileId'],['fileId'],'下载文件')
+      if(typeof file.fileId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(file.fileId))throw new Error('下载文件 fileId 无效')
+      if(file.name!==undefined&&(typeof file.name!=='string'||file.name.length>150))throw new Error('下载文件名无效')
+      if(file.size!==undefined){safeInt(file.size,'文件大小');if(file.size<0)throw new Error('文件大小无效')}
+      return {...(file.name!==undefined?{name:file.name}:{}),...(file.size!==undefined?{size:file.size}:{}),fileId:file.fileId}
+    })
+    if(raw.id!==undefined&&(typeof raw.id!=='string'||!/^[\w:-]{1,80}$/.test(raw.id)))throw new Error('下载项 id 无效')
+    if(raw.createdAt!==undefined)safeInt(raw.createdAt,'createdAt')
+    return {id:raw.id||'dl'+(index+1),name:raw.name,url:url.href,code:code.trim(),term,files,
+      ...(raw.createdAt!==undefined?{createdAt:raw.createdAt}:{})}
+  })
+  working.links=links
+  if(!links.length){
+    working.link='';working.code=''
+    const card=working.blocks.find(b=>b&&b.role==='download');if(card)card.hidden=true
+    return {links:[],link:'',code:'',cardId:card?.id||''}
+  }
+  const result=updateDownloadCard(working,{link:links[0].url,code:links[0].code})
+  return {...result,links}
 }
 
 function validateDoc(doc){
@@ -602,6 +648,7 @@ function runCommand(working,name,args,source){
     case 'convert_block':return {doc:working,result:convertBlock(working,args)};
     case 'convert_to_article':return convertToArticle(working,args);
     case 'update_download_card':return {doc:working,result:updateDownloadCard(working,args)};
+    case 'set_download_links':return {doc:working,result:setDownloadLinks(working,args)};
     case 'move_page':return {doc:working,result:movePage(working,args)};
     case 'insert_image':return {doc:working,result:insertImage(working,args)};
     case 'update_meta':return {doc:working,result:updateMeta(working,args)};
@@ -745,11 +792,17 @@ export function diffDocuments(before,after){
       out.push({id:`meta:${k}`,kind:'meta',label:metaLabels[k]||k,before:fmtField(k,bm[k]),after:fmtField(k,am[k])});
     }
   }
-  if((bDoc.link||'')!==(aDoc.link||'')){
-    out.push({id:'doc:link',kind:'meta',label:'下载链接',before:bDoc.link||'',after:aDoc.link||''});
-  }
-  if((bDoc.code||'')!==(aDoc.code||'')){
-    out.push({id:'doc:code',kind:'meta',label:'提取码',before:bDoc.code||'',after:aDoc.code||''});
+  const bLinks=Array.isArray(bDoc.links)?bDoc.links:[],aLinks=Array.isArray(aDoc.links)?aDoc.links:[];
+  const linksChanged=JSON.stringify(bLinks)!==JSON.stringify(aLinks);
+  if(linksChanged){
+    out.push({id:'doc:links',kind:'meta',label:'下载项列表',before:JSON.stringify(bLinks),after:JSON.stringify(aLinks)});
+  }else{
+    if((bDoc.link||'')!==(aDoc.link||'')){
+      out.push({id:'doc:link',kind:'meta',label:'下载链接',before:bDoc.link||'',after:aDoc.link||''});
+    }
+    if((bDoc.code||'')!==(aDoc.code||'')){
+      out.push({id:'doc:code',kind:'meta',label:'提取码',before:bDoc.code||'',after:aDoc.code||''});
+    }
   }
   const bList=Array.isArray(bDoc.blocks)?bDoc.blocks:[];
   const aList=Array.isArray(aDoc.blocks)?aDoc.blocks:[];
@@ -809,37 +862,37 @@ export function mergeSelectedChanges(base,staged,selectedIds){
   }
   if(pick.has('doc:link'))out.link=staged.link;
   if(pick.has('doc:code'))out.code=staged.code;
+  if(pick.has('doc:links')){
+    out.links=structuredClone(Array.isArray(staged.links)?staged.links:[]);
+    out.link=staged.link;out.code=staged.code;
+  }
   const baseMap=new Map(base.blocks.map(b=>[b.id,b]));
   const stagedMap=new Map(staged.blocks.map(b=>[b.id,b]));
-  const movedSelected=allDiffs.some(d=>d.kind==='moved'&&pick.has(d.id));
+  const baseIdx=new Map(base.blocks.map((b,i)=>[b.id,i]));
+  const stagedIdx=new Map(staged.blocks.map((b,i)=>[b.id,i]));
+  const movedIds=new Set(allDiffs.filter(d=>pick.has(d.id)&&baseIdx.has(d.id)&&stagedIdx.has(d.id)&&baseIdx.get(d.id)!==stagedIdx.get(d.id)).map(d=>d.id));
   const nextBlocks=[];
-  if(movedSelected){
+  for(const bb of base.blocks){
+    if(!stagedMap.has(bb.id)){
+      if(!pick.has(bb.id))nextBlocks.push(structuredClone(bb));
+    }else{
+      nextBlocks.push(structuredClone(pick.has(bb.id)?stagedMap.get(bb.id):bb));
+    }
+  }
+  for(const sb of staged.blocks){
+    if(!baseMap.has(sb.id)&&pick.has(sb.id)){
+      const footerIdx=nextBlocks.findIndex(x=>x.type==='footer');
+      nextBlocks.splice(footerIdx<0?nextBlocks.length:footerIdx,0,structuredClone(sb));
+    }
+  }
+  if(movedIds.size){
     for(const sb of staged.blocks){
-      if(!baseMap.has(sb.id)){
-        if(pick.has(sb.id))nextBlocks.push(structuredClone(sb));
-      }else{
-        nextBlocks.push(structuredClone(pick.has(sb.id)?sb:baseMap.get(sb.id)));
-      }
-    }
-    for(const bb of base.blocks){
-      if(!stagedMap.has(bb.id)&&!pick.has(bb.id)){
-        const footerIdx=nextBlocks.findIndex(x=>x.type==='footer');
-        nextBlocks.splice(footerIdx<0?nextBlocks.length:footerIdx,0,structuredClone(bb));
-      }
-    }
-  }else{
-    for(const bb of base.blocks){
-      if(!stagedMap.has(bb.id)){
-        if(!pick.has(bb.id))nextBlocks.push(structuredClone(bb));
-      }else{
-        nextBlocks.push(structuredClone(pick.has(bb.id)?stagedMap.get(bb.id):bb));
-      }
-    }
-    for(const sb of staged.blocks){
-      if(!baseMap.has(sb.id)&&pick.has(sb.id)){
-        const footerIdx=nextBlocks.findIndex(x=>x.type==='footer');
-        nextBlocks.splice(footerIdx<0?nextBlocks.length:footerIdx,0,structuredClone(sb));
-      }
+      if(!movedIds.has(sb.id))continue;
+      const from=nextBlocks.findIndex(b=>b.id===sb.id);
+      if(from<0)continue;
+      const [block]=nextBlocks.splice(from,1);
+      const target=Math.min(stagedIdx.get(sb.id),nextBlocks.length);
+      nextBlocks.splice(target,0,block);
     }
   }
   out.blocks=nextBlocks;
@@ -873,6 +926,10 @@ export function revertSelectedChanges(current,base,revertIds){
   }
   if(ids.has('doc:link'))out.link=base.link;
   if(ids.has('doc:code'))out.code=base.code;
+  if(ids.has('doc:links')){
+    out.links=structuredClone(Array.isArray(base.links)?base.links:[]);
+    out.link=base.link;out.code=base.code;
+  }
   const baseIdx=new Map(base.blocks.map((b,i)=>[b.id,i]));
   const curBlocks=out.blocks;
   const nextBlocks=curBlocks.filter(cb=>!ids.has(cb.id));

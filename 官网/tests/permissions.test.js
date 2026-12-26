@@ -48,6 +48,43 @@ test('风险评估：区分常规可逆编辑与高风险删除/隐藏/大幅删
   assert.ok(restructure.reasons.some(r => r.action === 'restructure'));
 });
 
+test('权限风险等价：范围编辑与 runs 清空或大幅删减均需确认', () => {
+  const original = doc.blocks[0].body;
+  const edits = [
+    { name: 'update_block', args: { id: 'b1', props: { body: '' } } },
+    { name: 'edit_text_range', args: { id: 'b1', field: 'body', find: original, replace: '' } },
+    { name: 'set_rich_runs', args: { id: 'b1', field: 'body', runs: [] } }
+  ];
+  for (const edit of edits) {
+    const risk = classifyEditRisk([edit], doc);
+    assert.equal(risk.level, 'high', edit.name + ' 清空应判高风险');
+    assert.equal(risk.stats.majorRewriteCount, 1, edit.name + ' 清空计数');
+    assert.equal(risk.reasons[0].action, 'major_rewrite');
+    assert.equal(evaluatePermission('collaborative', [edit], doc).requireMidTurnApproval, true);
+  }
+
+  const shortened = [
+    { name: 'update_block', args: { id: 'b1', props: { body: '只留一句' } } },
+    { name: 'edit_text_range', args: { id: 'b1', field: 'body', start: 0, end: Math.ceil(original.length * 0.8), replace: '' } },
+    { name: 'set_rich_runs', args: { id: 'b1', field: 'body', runs: [{ text: '只留一句' }] } }
+  ];
+  for (const edit of shortened) {
+    const risk = classifyEditRisk([edit], doc);
+    assert.equal(risk.level, 'high', edit.name + ' 大幅删减应判高风险');
+    assert.equal(risk.stats.majorRewriteCount, 1, edit.name + ' 大幅删减计数');
+  }
+});
+
+test('set_download_links 清空已有的任一主链接或下载列表都需确认',()=>{
+  const linked={...doc,link:'https://example.org/s/a',code:'ab12',links:[{name:'资料',url:'https://example.org/s/a',files:[{fileId:'f1'}]}]}
+  const risk=classifyEditRisk([{name:'set_download_links',args:{links:[]}}],linked)
+  assert.equal(risk.level,'high')
+  assert.equal(risk.reasons[0].action,'clear_download')
+  assert.equal(evaluatePermission('collaborative',[{name:'set_download_links',args:{links:[]}}],linked).requireMidTurnApproval,true)
+  const listOnly={...doc,link:'',links:linked.links}
+  assert.equal(classifyEditRisk([{name:'update_download_card',args:{clear:true}}],listOnly).level,'high')
+})
+
 test('三种权限模式由执行网关确定性控制', async () => {
   const highEdits = [{ name: 'delete_block', args: { id: 'b2' } }];
   const lowEdits = [{ name: 'update_block', args: { id: 'b2', props: { text: '新文字' } } }];

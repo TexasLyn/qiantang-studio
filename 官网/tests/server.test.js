@@ -228,7 +228,7 @@ test('官网服务端全流程', { timeout: 60000 }, async t => {
       assert.deepEqual(ok.data, { ok: true })
       const list = ok.headers.getSetCookie()
       assert.equal(list.length, 1)
-      assert.match(list[0], /^qth=[A-Za-z0-9_-]{20,}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=43200$/)
+      assert.match(list[0], /^qts_session=qts_[A-Za-z0-9_-]{43}; Max-Age=43200; HttpOnly; Path=\/; SameSite=Strict$/)
       assert.ok(!/Secure/i.test(list[0]))
       cookie = list[0].split(';')[0]
       assert.equal((await api(base, '/api/state', { cookie: 'qth=not-a-real-session' })).status, 401)
@@ -407,7 +407,7 @@ test('官网服务端全流程', { timeout: 60000 }, async t => {
       assert.deepEqual(out.data, { ok: true })
       const list = out.headers.getSetCookie()
       assert.equal(list.length, 1)
-      assert.match(list[0], /^qth=; Path=\/; Max-Age=0; HttpOnly; SameSite=Strict$/)
+      assert.match(list[0], /^qts_session=; Path=\/; Max-Age=0; HttpOnly; SameSite=Strict$/)
       assert.equal((await api(base, '/api/state', { cookie })).status, 401)
       assert.equal((await fetchRaw(base + '/media/' + pngKey, { cookie })).status, 401)
     })
